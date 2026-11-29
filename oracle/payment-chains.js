@@ -18,7 +18,7 @@
  *   - When that is asked. Code on this chain is read at the payment's block, and on the scored chain
  *     at the block of the agent's first bond, so the answer does not depend on when an operator scanned.
  *   - Registration. A payment made before the agent registered is skipped as
- *     `before_registration`, as on the scored chain, though by the block's time and not its number,
+ *     `before_registration`, as /attest does on the scored chain, though by the block's time and not its number,
  *     since a payment chain's blocks are not the scored chain's. Otherwise whether it counted would
  *     depend on whether an operator happened to scan its block before or after the registration.
  *     Likewise a payment made before the agent's first bond, as `before_bond`, by the bond block's
