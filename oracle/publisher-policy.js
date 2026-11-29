@@ -112,6 +112,61 @@ function liveGateProblems({ publisher, agentWallet, signerAddress, balance, minB
 /** An ERC-8004 agent id in one spelling: "0897764" and 897764n are the same agent. */
 const agentKey = (id) => BigInt(id).toString();
 
+// ---- Validation answers (docs/adr/0014-answer-erc8004-validation-requests.md) ----
+
+const ANSWER_TAG = 'sigvara';
+const RETIRED_TAG = 'sigvara-unlinked';
+// An answer that has not changed is sent again after this long, so a contract can require a
+// recent lastUpdate (ADR 0014, decision 3).
+const RESEND_SECONDS = 7 * DAY_SECONDS;
+
+/**
+ * The file a validation answer's responseURI holds (ADR 0014, section 4): what names the request,
+ * and the `sigvara` object of the feedback file, so anyone can check the response against
+ * SigvaraReputation at the block it names. `retired` is null for an answer, or why a retiring
+ * answer (0, tagged sigvara-unlinked) was sent, which carries no score.
+ */
+function answerFile({
+  chainId, identityRegistry, agentId, validator, requestHash, readAt, spendable, earned, didHash, reputation,
+  event = null, retired = null,
+}) {
+  const time = new Date(readAt.time * 1000).toISOString();
+  return {
+    agentRegistry: `eip155:${chainId}:${identityRegistry}`,
+    agentId: Number(agentId),
+    validatorAddress: `eip155:${chainId}:${validator}`,
+    requestHash,
+    createdAt: time,
+    response: retired ? 0 : spendable,
+    tag: retired ? RETIRED_TAG : ANSWER_TAG,
+    sigvara: retired
+      ? { didHash, reputation, readAtBlock: readAt.block, readAtTime: time, retired }
+      : {
+        didHash,
+        reputation,
+        readAtBlock: readAt.block,
+        readAtTime: time,
+        spendable,
+        earned,
+        event: event && {
+          kind: event.kind, transactionHash: event.txHash, block: event.block, evidenceRoot: event.evidenceRoot ?? null,
+        },
+      },
+  };
+}
+
+/**
+ * Whether a request's answer must be sent: 'changed' when it does not hold `value` for `didHash`
+ * under the sigvara tag (or holds nothing yet), 'stale' when it does but was given RESEND_SECONDS
+ * or more ago, 'unchanged' otherwise. `current` is { didHash, value, tag, at } or null.
+ */
+function answerDue(current, { didHash, value }, nowSeconds) {
+  if (!current || current.tag !== ANSWER_TAG || String(current.didHash).toLowerCase() !== String(didHash).toLowerCase()
+    || Number(current.value) !== Number(value)) return 'changed';
+  return nowSeconds - Number(current.at) >= RESEND_SECONDS ? 'stale' : 'unchanged';
+}
+
 module.exports = {
   TAG1, TAG2, LOOKBACK, utcDay, feedbackFile, encodeFeedback, planUpdate, mayPostNow, liveGateProblems, agentKey,
+  ANSWER_TAG, RETIRED_TAG, RESEND_SECONDS, answerFile, answerDue,
 };

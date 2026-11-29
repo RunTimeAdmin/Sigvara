@@ -17,15 +17,21 @@
  * make, with no key and no transaction. PUBLISH_MODE=live posts, through a remote signer on
  * another host, and only while every gate in publisher-policy.liveGateProblems passes.
  *
+ * With SIGVARA_VALIDATOR_ADDRESS set, each cycle then answers ERC-8004 validation requests
+ * through SigvaraValidator (validation.js, docs/adr/0014-answer-erc8004-validation-requests.md),
+ * in a mode of its own, VALIDATE_MODE, shadow by default.
+ *
  *   node publisher.js
  */
 
 require('./config').requireValidNumericConfig('publisher');
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { ethers } = require('ethers');
 const policy = require('./publisher-policy');
+const validationPass = require('./validation');
 const { createLinkScanner } = require('./link-scan');
 const signerAuth = require('./signer-auth');
 const { rpcProvider } = require('./rpc-provider');
@@ -96,7 +102,8 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, log = cons
     if (s.mode !== cfg.mode) { s.mode = cfg.mode; s.lastRefreshDay = null; }
     const head = await reads.head();
     const readAt = { block: head, time: await reads.blockTime(head) };
-    const out = { planned: [], sent: [], skipped: [], blocked: [] };
+    // `readAt` goes to the validation pass, which works at this block, the one the link scan covers.
+    const out = { planned: [], sent: [], skipped: [], blocked: [], readAt };
 
     const linkedNow = new Set();
     try {
@@ -107,6 +114,8 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, log = cons
     } catch (err) {
       log(`[publisher] link scan failed: ${err.message}`);
     }
+    // For the validation pass (validation.js), to which a link just found is a reason to read too.
+    out.linked = [...linkedNow];
 
     // An agent's first link is a reason to read it now, not at the next daily refresh, which could
     // be most of a day away. Only an agent that has been scored has anything to post. A link that
@@ -299,6 +308,8 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, log = cons
         if (err.sendFailed) break;
       }
     }
+    // What the run sent, which the validation pass's answers count against the same cap.
+    out.txs = txs;
     persistAs(s);
     return out;
   }
@@ -321,10 +332,15 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, log = cons
  * The receipt is polled for, as the keeper does, rather than waited on with waitForTransaction,
  * which counts a confirmation only once it has seen a new block, so a post that had landed could
  * be reported as not confirmed. A failure after broadcast names the transaction: it may still land.
+ *
+ * `encode(kind, args)`, when given, makes the calldata in place of giveFeedback and revokeFeedback:
+ * the validation pass's answers and retires, sent to SigvaraValidator (validation.encodeCall).
  */
-function remoteSigner({ url, secret, publisher, provider, chainId, to, maxFeeWei, maxGas, waitMs = 120_000, pollMs = 2000 }) {
+function remoteSigner({ url, secret, publisher, provider, chainId, to, maxFeeWei, maxGas, waitMs = 120_000, pollMs = 2000, encode = null }) {
   const iface = new ethers.Interface(FEEDBACK_ABI);
-  let id = 0;
+  // From a random start: the feedback and validation passes each have a client, and the signer
+  // refuses a second request with the same body in the same second as a replay (signer-auth.js).
+  let id = crypto.randomInt(0, 2 ** 31);
   async function rpc(method, params) {
     // Signed with the secret both hosts hold (signer-auth.js), so the signer can tell this request
     // from one changed or replayed on the way.
@@ -346,7 +362,7 @@ function remoteSigner({ url, secret, publisher, provider, chainId, to, maxFeeWei
       } catch { return null; }
     },
     async send(kind, _agentId, args) {
-      const data = kind === 'revoke'
+      const data = encode ? encode(kind, args) : kind === 'revoke'
         ? iface.encodeFunctionData('revokeFeedback', args)
         : iface.encodeFunctionData('giveFeedback', args);
       const fee = await provider.getFeeData();
@@ -430,7 +446,16 @@ function readConfig(env = process.env) {
   };
   const mode = String(env.PUBLISH_MODE || 'shadow').trim();
   if (!['shadow', 'live'].includes(mode)) throw new Error(`PUBLISH_MODE is "${mode}"; it is shadow or live`);
-  const allow = String(env.PUBLISH_ALLOW_AGENT_IDS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const ids = (name) => String(env[name] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const allow = ids('PUBLISH_ALLOW_AGENT_IDS');
+  // Validation answers (validation.js, ADR 0014): off unless SIGVARA_VALIDATOR_ADDRESS is set, and in
+  // a mode of their own, shadow by default, whatever PUBLISH_MODE is.
+  const validator = String(env.SIGVARA_VALIDATOR_ADDRESS ?? '').trim() ? address('SIGVARA_VALIDATOR_ADDRESS') : null;
+  const validateMode = String(env.VALIDATE_MODE || 'shadow').trim();
+  if (!['shadow', 'live'].includes(validateMode)) throw new Error(`VALIDATE_MODE is "${validateMode}"; it is shadow or live`);
+  const validateAllow = ids('VALIDATE_ALLOW_AGENT_IDS');
+  // Either pass sending needs the publisher's address, the signer and its caps.
+  const sends = mode === 'live' || (validator !== null && validateMode === 'live');
   return {
     mode,
     rpcUrl: need('RPC_URL'),
@@ -444,20 +469,90 @@ function readConfig(env = process.env) {
     sigvaraAgentId: need('SIGVARA_ERC8004_AGENT_ID'),
     // Shadow mode can run before the publisher key exists; its feedback files then name the zero
     // address as the client, and it reads no earlier feedback.
-    publisher: mode === 'live' || String(env.PUBLISHER_ADDRESS ?? '').trim() ? address('PUBLISHER_ADDRESS') : ethers.ZeroAddress,
+    publisher: sends || String(env.PUBLISHER_ADDRESS ?? '').trim() ? address('PUBLISHER_ADDRESS') : ethers.ZeroAddress,
     chunkSize: Number(env.LOG_CHUNK_SIZE || 2000),
     pollSeconds: Number(env.POLL_SECONDS || 300),
     statePath: String(env.PUBLISH_STATE_PATH || '/data/publisher-state.json'),
     maxTxsPerRun: Number(env.PUBLISH_MAX_TXS_PER_RUN || 20),
     allowAgentIds: allow.length ? new Set(allow) : null,
     minBalance: ethers.parseEther(String(env.PUBLISH_MIN_BALANCE || '0.5')),
-    // Live mode only.
-    signerUrl: mode === 'live' ? need('PUBLISH_SIGNER_URL') : '',
+    // Live mode only, for either pass.
+    signerUrl: sends ? need('PUBLISH_SIGNER_URL') : '',
     // The HMAC secret shared with the signer, as hex (signer-auth.js).
-    signerSecret: mode === 'live' ? hexSecret(need('PUBLISH_SIGNER_SECRET')) : '',
-    maxFeeWei: mode === 'live' ? ethers.parseUnits(need('PUBLISH_MAX_FEE_GWEI'), 'gwei') : 0n,
+    signerSecret: sends ? hexSecret(need('PUBLISH_SIGNER_SECRET')) : '',
+    maxFeeWei: sends ? ethers.parseUnits(need('PUBLISH_MAX_FEE_GWEI'), 'gwei') : 0n,
     maxGas: BigInt(env.PUBLISH_MAX_GAS || 400_000),
+    validator,
+    validateMode,
+    // The block SigvaraValidator was deployed in: no request can name it before then.
+    validateFromBlock: validator ? Number(need('VALIDATE_FROM_BLOCK')) : null,
+    validateAllowAgentIds: validateAllow.length ? new Set(validateAllow) : null,
   };
+}
+
+/**
+ * One state file, three writers: the link scan's checkpoint, the feedback cycle's state and the
+ * validation pass's. Each reads and writes only its own part, or one saving the copy it read at the
+ * start of a run would undo another's. The feedback cycle's part is the rest of the file, as it was
+ * before the other two had parts of their own.
+ */
+function stateSlots(store) {
+  const own = ['linkScanState', 'validationState'];
+  const slot = (key) => ({
+    get: () => store.get()?.[key] ?? null,
+    set: (value) => store.set({ ...(store.get() ?? {}), [key]: value }),
+    persist: store.persist,
+  });
+  return {
+    linkScan: slot('linkScanState'),
+    validation: slot('validationState'),
+    feedback: {
+      get: () => {
+        const rest = { ...(store.get() ?? {}) };
+        for (const key of own) delete rest[key];
+        return Object.keys(rest).length ? rest : null;
+      },
+      set: (s) => store.set({ ...s, ...Object.fromEntries(own.map((key) => [key, store.get()?.[key] ?? null])) }),
+      persist: store.persist,
+    },
+  };
+}
+
+/** One line for the log about a run of either pass. */
+function summary(r) {
+  const why = {};
+  for (const s of r.skipped) why[s.reason] = (why[s.reason] ?? 0) + 1;
+  const reasons = Object.entries(why).map(([reason, n]) => `${reason}: ${n}`).join(', ');
+  return `${r.planned.length} planned, ${r.sent.length} sent, ${r.skipped.length} skipped${reasons ? ` (${reasons})` : ''}`;
+}
+
+/**
+ * One cycle: the feedback pass, then the validation pass, after it and never during it (one key, one
+ * nonce at a time), at the block the feedback pass read at, whose links its scan covers, and with
+ * what is left of the cycle's transaction cap. A failure in one pass is logged, and the other still
+ * runs: without the feedback run's block, the validation pass reads its own, and answers nothing
+ * until the scan has covered it.
+ */
+async function cycle({ publisher, validation = null, maxTxsPerRun, log = console.log, warn = console.error }) {
+  let fed = null;
+  try {
+    fed = await publisher.runOnce();
+    log(`[publisher] run: ${summary(fed)}`);
+  } catch (err) {
+    warn(`[publisher] run failed: ${err.message}`);
+  }
+  let answered = null;
+  if (validation) {
+    try {
+      answered = await validation.runOnce({
+        linked: fed?.linked ?? [], readAt: fed?.readAt ?? null, maxTxs: Math.max(0, maxTxsPerRun - (fed?.txs ?? 0)),
+      });
+      log(`[validation] run: ${summary(answered)}`);
+    } catch (err) {
+      warn(`[validation] run failed: ${err.message}`);
+    }
+  }
+  return { fed, answered };
 }
 
 async function main() {
@@ -480,13 +575,10 @@ async function main() {
   }
 
   const store = fileState(cfg.statePath);
-  const linkState = {
-    get: () => store.get()?.linkScanState ?? null,
-    set: (ls) => store.set({ ...(store.get() ?? {}), linkScanState: ls }),
-  };
+  const slots = stateSlots(store);
   const scanner = createLinkScanner({
     chain, external, fromBlock: cfg.linkFromBlock, chunkSize: cfg.chunkSize,
-    getState: linkState.get, setState: linkState.set, persist: store.persist,
+    getState: slots.linkScan.get, setState: slots.linkScan.set, persist: store.persist,
   });
   const scores = new ethers.Contract(cfg.reputation, SCORE_ABI, provider);
   const feedback = new ethers.Contract(cfg.feedbackRegistry, FEEDBACK_ABI, provider);
@@ -536,32 +628,56 @@ async function main() {
     ? remoteSigner({ url: cfg.signerUrl, secret: cfg.signerSecret, publisher: cfg.publisher, provider, chainId, to: cfg.feedbackRegistry, maxFeeWei: cfg.maxFeeWei, maxGas: cfg.maxGas })
     : null;
 
-  // One file, two writers: the cycle's state and the link scan's. Each writes only its own part,
-  // or the cycle, saving the copy it read at the start of a run, would undo the scan's checkpoint.
-  const publisher = createPublisher({
-    cfg: { ...cfg, chainId }, chain, scanner, reads, signer,
-    state: {
-      get: () => {
-        const { linkScanState: _ls, ...rest } = store.get() ?? {};
-        return Object.keys(rest).length ? rest : null;
-      },
-      set: (s) => store.set({ ...s, linkScanState: store.get()?.linkScanState ?? null }),
-      persist: store.persist,
-    },
-  });
+  const publisher = createPublisher({ cfg: { ...cfg, chainId }, chain, scanner, reads, signer, state: slots.feedback });
   console.log(`[publisher] ${cfg.mode} mode, as ${cfg.publisher}, every ${cfg.pollSeconds}s, Sigvara's ERC-8004 agent ${cfg.sigvaraAgentId}`);
+
+  // Validation answers (ADR 0014), when a validator is configured: the same process, key and scanner.
+  // Set up at the first cycle that can read the validator's wiring. One wired to other contracts than
+  // these settings stays off, and feedback goes on without it.
+  let validation = null;
+  let validationOff = !cfg.validator;
+  const validationNow = async () => {
+    if (validation || validationOff) return validation;
+    let wiring;
+    try {
+      wiring = await validationPass.readWiring(provider, cfg.validator);
+    } catch (err) {
+      console.error(`[validation] could not read SigvaraValidator ${cfg.validator}: ${err.message}; trying again next cycle`);
+      return null;
+    }
+    const problems = validationPass.wiringProblems(wiring, { identityRegistry: cfg.identityRegistry, identity: cfg.identityAddress, reputation: cfg.reputation });
+    if (problems.length) {
+      console.error(`[validation] off: ${problems.join('; ')}`);
+      validationOff = true;
+      return null;
+    }
+    validation = validationPass.createValidationPass({
+      cfg: {
+        mode: cfg.validateMode, chainId, identityRegistry: cfg.identityRegistry, reputation: cfg.reputation, validator: cfg.validator,
+        publisher: cfg.publisher, sigvaraAgentId: cfg.sigvaraAgentId, fromBlock: cfg.validateFromBlock, chunkSize: cfg.chunkSize,
+        maxTxsPerRun: cfg.maxTxsPerRun, allowAgentIds: cfg.validateAllowAgentIds, minBalance: cfg.minBalance,
+      },
+      chain,
+      scanner,
+      reads: validationPass.chainReads({ provider, chain, validator: cfg.validator, validationRegistry: wiring.validationRegistry, base: reads }),
+      signer: cfg.validateMode === 'live'
+        ? remoteSigner({
+          url: cfg.signerUrl, secret: cfg.signerSecret, publisher: cfg.publisher, provider, chainId, to: cfg.validator,
+          maxFeeWei: cfg.maxFeeWei, maxGas: cfg.maxGas, encode: validationPass.encodeCall,
+        })
+        : null,
+      state: slots.validation,
+    });
+    console.log(`[validation] ${cfg.validateMode} mode, through SigvaraValidator ${cfg.validator}, requests from block ${cfg.validateFromBlock}`);
+    return validation;
+  };
+
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
-      const r = await publisher.runOnce();
-      const why = {};
-      for (const s of r.skipped) why[s.reason] = (why[s.reason] ?? 0) + 1;
-      const reasons = Object.entries(why).map(([reason, n]) => `${reason}: ${n}`).join(', ');
-      console.log(`[publisher] run: ${r.planned.length} planned, ${r.sent.length} sent, ${r.skipped.length} skipped${reasons ? ` (${reasons})` : ''}`);
-    } catch (err) {
-      console.error(`[publisher] run failed: ${err.message}`);
+      await cycle({ publisher, validation: await validationNow(), maxTxsPerRun: cfg.maxTxsPerRun });
     } finally {
       running = false;
     }
@@ -572,4 +688,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { createPublisher, remoteSigner, readConfig, fileState };
+module.exports = { createPublisher, remoteSigner, readConfig, fileState, stateSlots, cycle };

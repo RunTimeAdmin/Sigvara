@@ -2,7 +2,8 @@
 
 **Status:** Accepted · 2026-11-28, the owner's choice of option D (section 3) with the answers proposed in section 9.
 Rollout step 1 is built: `src/SigvaraValidator.sol`, tested on a fork of Arc testnet in
-`test/SigvaraValidatorFork.t.sol`, with `script/DeployValidator.s.sol`. Code references are to main at `ba619c6`.
+`test/SigvaraValidatorFork.t.sol`, with `script/DeployValidator.s.sol`. Step 2 is built: the publisher's validation
+pass, `oracle/validation.js`, shadow by default, with the signer's rules for `answer` and `retire` in `oracle/signer.js`. Code references are to main at `ba619c6`.
 References to the Validation Registry are to `ValidationRegistryUpgradeable.sol` in
 [erc-8004/erc-8004-contracts](https://github.com/erc-8004/erc-8004-contracts/blob/b9e466c/contracts/ValidationRegistryUpgradeable.sol)
 at `b9e466c`, which reports the same version, 2.0.0, as the registries deployed on Arc.

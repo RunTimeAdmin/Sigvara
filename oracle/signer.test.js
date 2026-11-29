@@ -12,6 +12,7 @@ const { ethers } = require('ethers');
 const { HEADER, authHeader, authProblem } = require('./signer-auth');
 const { createPolicy, createSigner, createServer, signedRecord, privateFile, readConfig, main } = require('./signer');
 const { remoteSigner } = require('./publisher');
+const { encodeCall } = require('./validation');
 const { feedbackFile, encodeFeedback } = require('./publisher-policy');
 const { agentWalletTypedData, requestSignature } = require('./agent-wallet');
 
@@ -137,11 +138,11 @@ test('signedRecord: an hour\'s window, kept across a restart', () => {
 
 // ---- the server, with the publisher and agent-wallet.js as its clients ------------------
 
-async function serve({ allowFrom = new Set(['127.0.0.1']), maxPerHour = 60, warmup = 0, pendingNonce = 4, chain = null, said = undefined } = {}) {
+async function serve({ allowFrom = new Set(['127.0.0.1']), maxPerHour = 60, warmup = 0, pendingNonce = 4, chain = null, said = undefined, signPolicy = policy } = {}) {
   const logs = [];
   const state = { pendingNonce };
   const handler = createSigner({
-    wallet: KEY, policy, secret: SECRET, allowFrom, maxPerHour, chainId: CHAIN, warmup, record: signedRecord(null), log: (l) => logs.push(l),
+    wallet: KEY, policy: signPolicy, secret: SECRET, allowFrom, maxPerHour, chainId: CHAIN, warmup, record: signedRecord(null), log: (l) => logs.push(l),
     chain: chain ?? (async () => ({ pendingNonce: state.pendingNonce, time: Math.floor(Date.now() / 1000) })),
     ...(said ? { said } : {}),
   });
@@ -345,6 +346,95 @@ test('a failed chain read is answered "chain read failed", and logged without th
     await assert.rejects(signer.send('revoke', 7, [7, 1]), (err) => /chain read failed/.test(err.message) && !err.message.includes('very-secret-key'));
     assert.ok(s.logs.some((l) => l.startsWith('[signer] chain read failed')), s.logs.join(' | '));
     assert.ok(s.logs.every((l) => !l.includes('very-secret-key')), s.logs.join(' | '));
+  } finally {
+    await s.close();
+  }
+});
+
+// ---- SigvaraValidator (docs/adr/0014) -------------------------------------------------
+
+const VALIDATOR = '0x5157000000000000000000000000000000000002';
+const viface = new ethers.Interface([
+  'function answer(bytes32 requestHash, bytes32 didHash, uint8 response, string responseURI, bytes32 responseHash)',
+  'function retire(bytes32 requestHash, string responseURI, bytes32 responseHash)',
+  'function transferOwnership(address newOwner)',
+  'function acceptOwnership()',
+]);
+const withValidator = createPolicy({
+  address: KEY.address, chainId: CHAIN, reputationRegistry: REP, identityRegistry: ID, agentId: '897764', agentOwner: OWNER,
+  maxGas: 400_000n, maxFeeWei: 50n * 10n ** 9n, validator: VALIDATOR,
+});
+const REQUEST = `0x${'ab'.repeat(32)}`;
+const DID_HASH = `0x${'cd'.repeat(32)}`;
+const answerTx = (o = {}) => tx({ to: VALIDATOR, data: viface.encodeFunctionData('answer', [REQUEST, DID_HASH, o.response ?? 47, o.uri ?? DATA, o.hash ?? HASH]), ...(o.tx ?? {}) });
+const retireTx = (o = {}) => tx({ to: VALIDATOR, data: viface.encodeFunctionData('retire', [REQUEST, o.uri ?? DATA, o.hash ?? HASH]) });
+
+test('policy: with SIGNER_VALIDATOR_ADDRESS set, an answer and a retire on SigvaraValidator are allowed too', () => {
+  assert.equal(withValidator.transaction(answerTx(), CHAIN_NOW), null);
+  assert.equal(withValidator.transaction(answerTx({ response: 0 }), CHAIN_NOW), null, 'a slash\'s zero');
+  assert.equal(withValidator.transaction(retireTx(), CHAIN_NOW), null);
+  assert.equal(withValidator.transaction(tx(), CHAIN_NOW), null, 'feedback as before');
+  assert.match(String(policy.transaction(answerTx(), CHAIN_NOW)), /^only calls to the ERC-8004 Reputation Registry$/, 'without the setting, it is any other contract');
+});
+
+test('policy: on SigvaraValidator, those two calls only, each with the file it names, under the same caps', () => {
+  const refused = {
+    'only answer or retire on SigvaraValidator': [
+      tx({ to: VALIDATOR, data: viface.encodeFunctionData('transferOwnership', [OWNER]) }),
+      tx({ to: VALIDATOR, data: viface.encodeFunctionData('acceptOwnership', []) }),
+      tx({ to: VALIDATOR, data: post() }),
+    ],
+    'only calls to the ERC-8004 Reputation Registry or SigvaraValidator': tx({ to: ID }),
+    'not exactly one call': tx({ to: VALIDATOR, data: `${viface.encodeFunctionData('retire', [REQUEST, DATA, HASH])}00` }),
+    'only an answer of 0 to 100': answerTx({ response: 101 }),
+    'only a data: response URI': [answerTx({ uri: 'https://example.com/a.json' }), retireTx({ uri: 'ipfs://x' })],
+    'a response URI that does not hold JSON': answerTx({ uri: 'data:application/json;base64,bm90IGpzb24=' }),
+    'a response hash of the file it comes with': [answerTx({ hash: ethers.ZeroHash }), retireTx({ hash: ethers.ZeroHash })],
+    'gas above': answerTx({ tx: { gas: ethers.toQuantity(500_000) } }),
+    'no value': answerTx({ tx: { value: '0x1' } }),
+    'only the next nonce': answerTx({ tx: { nonce: '0x5' } }),
+  };
+  for (const [reason, cases] of Object.entries(refused)) {
+    for (const t of [cases].flat()) assert.ok(String(withValidator.transaction(t, CHAIN_NOW)).includes(reason), `${reason}: ${withValidator.transaction(t, CHAIN_NOW)}`);
+  }
+});
+
+test('the publisher\'s validation pass signs an answer and a retire through it', async () => {
+  const s = await serve({ signPolicy: withValidator });
+  try {
+    const provider = fakeProvider(s);
+    const signer = remoteSigner({
+      url: s.url, secret: SECRET, publisher: KEY.address, provider, chainId: CHAIN, to: VALIDATOR, maxFeeWei: 50n * 10n ** 9n, maxGas: 400_000n, encode: encodeCall,
+    });
+    await signer.send('answer', 7, [REQUEST, DID_HASH, 47, DATA, HASH]);
+    await signer.send('retire', 7, [REQUEST, DATA, HASH]);
+    const sent = provider.broadcast.map((raw) => ethers.Transaction.from(raw));
+    assert.deepEqual(sent.map((t) => [t.to, t.nonce, viface.parseTransaction({ data: t.data }).name]), [[VALIDATOR, 4, 'answer'], [VALIDATOR, 5, 'retire']]);
+    assert.ok(s.logs.some((l) => l === `[signer] signed answer request ${REQUEST} value 47 nonce 4`), s.logs.join(' | '));
+    assert.ok(s.logs.some((l) => l === `[signer] signed retire request ${REQUEST} nonce 5`), s.logs.join(' | '));
+  } finally {
+    await s.close();
+  }
+});
+
+test('readConfig: SIGNER_VALIDATOR_ADDRESS names the validator; unset, it signs for none', () => {
+  const base = {
+    SIGNER_KEYSTORE: 'k', SIGNER_PASSWORD_FILE: 'p', SIGNER_SECRET_FILE: 's', SIGNER_ALLOW_FROM: '127.0.0.1', SIGNER_MAX_FEE_GWEI: '50',
+    SIGNER_RPC_URL: 'https://rpc.example', SIGNER_AGENT_OWNER: OWNER,
+  };
+  assert.equal(readConfig(base).validator, null);
+  assert.equal(readConfig({ ...base, SIGNER_VALIDATOR_ADDRESS: ` ${VALIDATOR.toLowerCase()} ` }).validator, ethers.getAddress(VALIDATOR));
+  assert.throws(() => readConfig({ ...base, SIGNER_VALIDATOR_ADDRESS: 'not-an-address' }));
+});
+
+// The publisher has a client for each pass. Both started their JSON-RPC ids at 0, so two asking for the
+// address in the same second sent the same body, and the signer refused the second as a replay.
+test('two publisher clients asking at once are not taken for a replay', async () => {
+  const s = await serve();
+  try {
+    const feedback = client(s, fakeProvider(s));
+    const answers = client(s, fakeProvider(s));
+    assert.deepEqual(await Promise.all([feedback.address(), answers.address()]), [KEY.address, KEY.address]);
   } finally {
     await s.close();
   }
