@@ -20,7 +20,7 @@ interface IERC8004AgentWallet {
  *
  * Usage, from D:\Sigvara so Forge reads the owner's key from its .env (the project on the same drive):
  *   forge script <worktree>/script/SetAgentWallet.s.sol:SetAgentWallet --root <worktree> \
- *     --rpc-url https://rpc.testnet.arc.network --broadcast
+ *     --rpc-url https://rpc.testnet.arc.io --broadcast
  *
  * Env:
  *   DEPLOYER_PRIVATE_KEY      the registration's owner. Left unset, the script broadcasts as

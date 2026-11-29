@@ -72,16 +72,21 @@ const RUN = Object.freeze({ SHADOW: 'shadow', LIVE: 'live', BLOCKED: 'blocked' }
  *   signer   address() (null when it does not answer), send(kind, agentId, args) -> tx hash.
  *            Unused in shadow mode, which needs none.
  *   state    get(), set(state), persist()
+ *   pause    waited between two windows of reputation events (400 ms by default)
  */
-function createPublisher({ cfg, chain, scanner, reads, signer, state, log = console.log }) {
+function createPublisher({ cfg, chain, scanner, reads, signer, state, log = console.log,
+  pause = () => new Promise((resolve) => setTimeout(resolve, 400)) }) {
   const blank = () => ({
     mode: cfg.mode, eventCursor: null, pending: {}, tracked: [], lastRefreshDay: null,
     posted: {}, postedBy: {}, postDay: {}, shadowPosted: {}, shadowPostedBy: {}, shadowPostDay: {}, shadow: [],
   });
-  // Folds the reputation events since the last run into `pending`, newest per agent.
+  // Folds the reputation events since the last run into `pending`, newest per agent. Paced like
+  // the link scan, so the catch-up after an outage, which can run to dozens of windows, is not a
+  // burst on the node the oracle may share.
   async function foldEvents(s, head) {
     const cursor = s.eventCursor ?? { block: cfg.fromBlock, logIndex: 0 };
     for (let start = cursor.block; start <= head; start += cfg.chunkSize) {
+      if (start > cursor.block) await pause();
       const end = Math.min(start + cfg.chunkSize - 1, head);
       for (const e of await reads.reputationEvents(start, end)) {
         if (e.block < cursor.block || (e.block === cursor.block && e.logIndex < cursor.logIndex)) continue;
@@ -129,7 +134,14 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, log = cons
       }
     }
     if (linkedNow.size) persistAs(s);
-    await foldEvents(s, head);
+    try {
+      await foldEvents(s, head);
+    } finally {
+      // Saved before anything else is read, and when a window fails too. Otherwise a read failing
+      // later in the run, or a rate limit partway through a catch-up, would send every run back
+      // over the same windows, and a long enough backlog would never be read.
+      persistAs(s);
+    }
 
     // Once per UTC day, every agent ever scored is read again: a rise is released over days, and
     // no event says so.

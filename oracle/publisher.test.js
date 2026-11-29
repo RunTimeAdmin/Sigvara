@@ -36,6 +36,7 @@ function setup({ mode = 'shadow', agentWallet = PUBLISHER } = {}) {
     sends: [],
     failNext: null, // 'revoke' or 'post': that send throws once and lands nothing
     lateNext: false, // the next post throws, as a timeout does, but lands all the same
+    pauses: 0, // waits between two windows of reputation events
   };
   let stored = null;
   const logs = [];
@@ -91,6 +92,7 @@ function setup({ mode = 'shadow', agentWallet = PUBLISHER } = {}) {
     },
     state: { get: () => stored, set: (s) => { stored = s; }, persist: () => {} },
     log: (line) => logs.push(line),
+    pause: async () => { w.pauses += 1; },
   };
   return { w, publisher: createPublisher(deps), state: () => stored, logs, deps };
 }
@@ -583,6 +585,50 @@ test('a link found is saved before the run reads anything else', async () => {
   deps.reads.reputationEvents = async () => { throw new Error('the node did not answer'); };
   await assert.rejects(publisher.runOnce());
   assert.equal(state().pending[did(1)]?.kind, 'linked', 'kept for the next run, though this one failed');
+});
+
+test('a catch-up that fails partway keeps the windows it read, and the next run goes on from there', async () => {
+  const { w, publisher, deps } = setup({ mode: 'live' });
+  let saved = null;
+  deps.state.get = () => (saved ? JSON.parse(saved) : null);
+  deps.state.set = (s) => { saved = JSON.stringify(s); };
+  const state = () => JSON.parse(saved);
+  // Five windows of 1,000 blocks behind, as after an outage, with an update in the first and the last.
+  w.head = 5089;
+  w.events.push({ kind: 'updated', didHash: did(2), block: 4500, logIndex: 0, txHash: `0x${'ab'.repeat(32)}`, evidenceRoot: null });
+  const read = deps.reads.reputationEvents;
+  const asked = [];
+  let refuse = 3; // the third window fails, as a read does once a rate limit outlasts its retries
+  deps.reads.reputationEvents = async (from, to) => {
+    asked.push(from);
+    if (asked.length === refuse) throw new Error('rate limit exceeded');
+    return read(from, to);
+  };
+  await assert.rejects(publisher.runOnce(), /rate limit/);
+  assert.deepEqual(state().eventCursor, { block: 2090, logIndex: 0 }, 'the two windows read are kept');
+  assert.equal(state().pending[did(1)]?.kind, 'updated');
+
+  refuse = 0;
+  asked.length = 0;
+  w.pauses = 0;
+  await publisher.runOnce();
+  assert.deepEqual(asked, [2090, 3090, 4090], 'the next run reads only what the failed one did not');
+  assert.equal(w.pauses, 2, 'a wait between two windows, none before the first');
+  assert.deepEqual(state().eventCursor, { block: 5090, logIndex: 0 });
+  assert.ok(state().tracked.includes(did(2)));
+});
+
+test('a read failing after the events are read keeps them for the next run', async () => {
+  const { w, publisher, deps } = setup({ mode: 'live' });
+  let saved = null;
+  deps.state.get = () => (saved ? JSON.parse(saved) : null);
+  deps.state.set = (s) => { saved = JSON.stringify(s); };
+  const state = () => JSON.parse(saved);
+  w.head = 3089;
+  deps.reads.balance = async () => { throw new Error('rate limit exceeded'); };
+  await assert.rejects(publisher.runOnce(), /rate limit/);
+  assert.deepEqual(state().eventCursor, { block: 3090, logIndex: 0 });
+  assert.equal(state().pending[did(1)]?.kind, 'updated', 'still owed, though the run failed');
 });
 
 test('a link scan short of the read block posts nothing, and keeps the agent for next run', async () => {

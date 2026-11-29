@@ -493,7 +493,7 @@ below are done is `the registration's agentWallet is 0x18CB...4811, not the publ
       `DEADLINE` and `SIGNATURE`, four minutes ahead of the chain's clock.
    3. From `D:\Sigvara`, with those two and `PUBLISHER_ADDRESS` in the environment and the
       project on the same drive: `forge script <project>/script/SetAgentWallet.s.sol:SetAgentWallet
-      --root <project> --rpc-url https://rpc.testnet.arc.network --broadcast`. It checks the sender
+      --root <project> --rpc-url https://rpc.testnet.arc.io --broadcast`. It checks the sender
       owns the registration, and that `getAgentWallet(897764)` is the publisher afterwards.
    4. The key helper's `-Remove`.
 
@@ -521,6 +521,10 @@ below are done is `the registration's agentWallet is 0x18CB...4811, not the publ
 - `<didHash> not published this run: ...` is one agent's read or transaction failing. It is tried
   again next run. A failed transaction also ends the run, before the next agent's revoke goes out.
   A revoke whose post failed is finished by the retry without a second revoke.
+- `run failed: ...` is a read the run could not do without, such as the node refusing for its rate
+  limit after every retry. Back from an outage, the publisher reads the reputation events it missed
+  a window at a time, paced like the link scan, and keeps the windows it has read when a run fails,
+  so each run goes on from where the last stopped.
 
 An agent that unlinks has its score revoked on the 8004 agent it was posted to, and after a slash
 that 8004 agent is set to 0 whatever the link says by then.
@@ -807,6 +811,8 @@ because no slash has fallen due, and each holds 20 USDC.
 
 Those endpoints differ from each other and from the other services on each host. dRPC's refuses their
 10,000-block reads. `WEBHOOK_URL` is the watcher's channel, and a test alert from each arrived.
+`rpc.testnet.arc.network` stopped resolving on 25 November 2026, and the backup has used
+`https://rpc.testnet.arc.io` since 29 November.
 
 Not yet shown on the live chain: a real execution, two keepers racing, and C reading `held`, which it
 should from 10 November.
