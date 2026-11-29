@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-alpha.24
 
 ### Added: asking for and reading Sigvara's answer in the ERC-8004 Validation Registry
 
