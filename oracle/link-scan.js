@@ -174,6 +174,15 @@ function createLinkScanner({ chain, external, fromBlock, chunkSize, getState, se
     return [...ids];
   }
 
+  /** Every kept claim, as { agentId, didHash, block, logIndex }, oldest first. Reads nothing. */
+  function claimList() {
+    const out = [];
+    for (const [didHash, list] of Object.entries(getState()?.claims ?? {})) {
+      for (const c of list) out.push({ agentId: String(c.agentId), didHash, block: c.block, logIndex: c.logIndex });
+    }
+    return out.sort((a, b) => a.block - b.block || a.logIndex - b.logIndex);
+  }
+
   /**
    * The 8004 agent `didHash` is linked to on chain as of `blockTag` when given: the newest claim
    * made by then that still holds there, or undefined. A claim holds while the 8004 agent still
@@ -194,7 +203,7 @@ function createLinkScanner({ chain, external, fromBlock, chunkSize, getState, se
     return undefined;
   }
 
-  return { scan, uncheckedAgents, covers, hasClaims, didsClaimedBy, claimants, claimedAgentIds, claimedAgentAt };
+  return { scan, uncheckedAgents, covers, hasClaims, didsClaimedBy, claimants, claimedAgentIds, claimList, claimedAgentAt };
 }
 
 module.exports = { createLinkScanner };

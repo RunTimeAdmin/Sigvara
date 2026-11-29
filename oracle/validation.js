@@ -69,6 +69,8 @@ const STOP = 'stop';
 const AGENTS_PER_READ = 50;
 // Reads a run may spend looking up the requests of 8004 agents claimed for the first time.
 const LOOKUP_READS_PER_RUN = 20;
+// Windows of the validator's own logs a run may read, so a long catch-up is spread over runs.
+const ANSWER_WINDOWS_PER_RUN = 50;
 // Refusals about the moment, which the next run's reads, at a newer block, see for themselves before
 // sending: the score or the link moved between the block read at and the estimate, or the estimate
 // fell short of the contract's gas guard. Any other refusal is about the request itself, and waits for
@@ -150,12 +152,14 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
     const relevant = (didHash) => carriers(didHash).length > 0
       || scanner.claimants(didHash).some((id) => s.requests[policy.agentKey(id)] !== undefined);
     const queue = (didHash, kind) => { s.pending[didHash] ??= { kind, txHash: null, block: null, evidenceRoot: null }; };
-    const claimed = new Set(scanner.claimedAgentIds().map(policy.agentKey));
+    const claims = scanner.claimList();
+    const claimed = new Set(claims.map((c) => policy.agentKey(c.agentId)));
     const fresh = [];
     const keep = (agentId, hash) => { s.requests[agentId] = hash; fresh.push(agentId); };
-    // Log reads a span at a time, halved when the node refuses one for its size, and paced.
-    async function eachSpan(cursor, read, onLogs) {
-      for (let start = s[cursor]?.block ?? cfg.fromBlock; start <= head;) {
+    // Log reads a span at a time, halved when the node refuses one for its size, and paced; at most
+    // `windows` spans this run when given.
+    async function eachSpan(cursor, read, onLogs, windows = Infinity) {
+      for (let start = s[cursor]?.block ?? cfg.fromBlock, n = 0; start <= head && n < windows; n++) {
         const end = Math.min(start + cfg.chunkSize - 1, head);
         onLogs(await readSplitting(read, start, end, { tooBig: spanRefused, pause }));
         s[cursor] = { block: end + 1 };
@@ -187,12 +191,25 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
 
     // 2. An agent claimed for the first time: its requests so far, from the registry's own list of them
     // (getAgentValidations), oldest first, a few reads a run. Found, it is answered; not found, it is
-    // watched from this block on. One already part way goes after those not yet started, and a lookup
-    // that fails holds up no other.
+    // watched from this block on. The reads are shared out one agent per Sigvara agent at a time, oldest
+    // claim first, so no operator's claims can use up another's turn. Within one Sigvara agent's, a
+    // lookup already part way, or one that failed, goes after those not yet started, and a lookup that
+    // fails holds up no other.
     let lookupBudget = LOOKUP_READS_PER_RUN;
-    const newcomers = [...claimed]
-      .filter((id) => s.requests[id] === undefined && !s.watching.includes(id))
-      .sort((a, b) => Number(s.lookups[a] !== undefined) - Number(s.lookups[b] !== undefined));
+    const byDid = new Map();
+    const seen = new Set();
+    for (const c of claims) {
+      const id = policy.agentKey(c.agentId);
+      if (seen.has(id) || s.requests[id] !== undefined || s.watching.includes(id)) continue;
+      seen.add(id);
+      if (!byDid.has(c.didHash)) byDid.set(c.didHash, []);
+      byDid.get(c.didHash).push(id);
+    }
+    for (const list of byDid.values()) list.sort((a, b) => Number(s.lookups[a] !== undefined) - Number(s.lookups[b] !== undefined));
+    const newcomers = [];
+    for (let round = 0; newcomers.length < seen.size; round++) {
+      for (const list of byDid.values()) if (round < list.length) newcomers.push(list[round]);
+    }
     for (const agentId of newcomers) {
       if (lookupBudget <= 0) break;
       try {
@@ -217,29 +234,33 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
           delete s.lookups[agentId];
         }
       } catch (err) {
+        // Behind those not yet started, next run.
+        s.lookups[agentId] ??= 0;
         log(`[validation] looking up agent ${agentId}'s requests failed: ${err.message}; tried again next run`);
       }
     }
 
-    // 3. In live mode, what the validator has answered and retired, from its own logs, so the records
-    // follow the chain: a send that timed out and landed, and a state file that was lost, which is read
-    // again from the deployment block.
-    if (!shadowRun) {
-      try {
-        await eachSpan('answerCursor', (from, to) => reads.answerEvents(from, to), (logs) => {
-          for (const e of logs) {
-            const agentId = policy.agentKey(e.agentId);
-            const answered = e.kind === 'answered';
-            answers[agentId] = {
-              ...answers[agentId], didHash: String(e.didHash).toLowerCase(), request: String(e.requestHash).toLowerCase(),
-              value: answered ? Number(e.response) : 0, tag: answered ? policy.ANSWER_TAG : policy.RETIRED_TAG,
-            };
-          }
-        });
-      } catch (err) {
-        log(`[validation] reading what was answered failed: ${err.message}; tried again next run`);
-      }
+    // 3. What the validator has answered and retired, from its own logs, so the live records follow the
+    // chain: a send that timed out and landed, and a state file that was lost, which is read again from
+    // the deployment block, a bounded number of windows a run. Read in shadow mode too, so a switch to
+    // live finds them current.
+    try {
+      await eachSpan('answerCursor', (from, to) => reads.answerEvents(from, to), (logs) => {
+        for (const e of logs) {
+          const agentId = policy.agentKey(e.agentId);
+          const answered = e.kind === 'answered';
+          s.answers[agentId] = {
+            ...s.answers[agentId], didHash: String(e.didHash).toLowerCase(), request: String(e.requestHash).toLowerCase(),
+            value: answered ? Number(e.response) : 0, tag: answered ? policy.ANSWER_TAG : policy.RETIRED_TAG,
+          };
+        }
+      }, ANSWER_WINDOWS_PER_RUN);
+    } catch (err) {
+      log(`[validation] reading what was answered failed: ${err.message}; tried again next run`);
     }
+    // In live mode, what was answered must be known up to the read block before anything but a slash's
+    // zero goes out, or an answer whose link ended could be missed.
+    const answersRead = shadowRun || (s.answerCursor?.block ?? cfg.fromBlock) > head;
 
     for (const agentId of fresh) for (const didHash of scanner.didsClaimedBy(agentId)) queue(didHash, 'requested');
     for (const didHash of linked) if (relevant(didHash)) queue(didHash, 'linked');
@@ -259,8 +280,8 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
 
     // Once per UTC day: every Sigvara agent answered for, since a rise is released over days and an
     // unchanged answer is resent weekly; and every request not yet answered, or retired, whose link
-    // may have come back with no log to say so.
-    if (s.lastRefreshDay !== today) {
+    // may have come back with no log to say so. In live mode, only once what was answered is known.
+    if (s.lastRefreshDay !== today && answersRead) {
       for (const a of Object.values(answers)) if (a.tag === policy.ANSWER_TAG) queue(a.didHash, 'refresh');
       for (const agentId of Object.keys(s.requests)) {
         if (answers[agentId]?.tag === policy.ANSWER_TAG) continue;
@@ -299,14 +320,16 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
     const recording = run !== RUN.BLOCKED;
 
     // Every link up to the read block must be known, or an answer could go to the wrong agent; and in
-    // live mode every answer, or one whose link ended could be left live.
+    // live mode every answer, or one whose link ended could be left live. Until both are, only a
+    // slash's zero goes out, on agents already answered for it: where the score is live needs no link,
+    // and each is checked against the chain before it is sent.
+    let zerosOnly = false;
     if (!scanner.covers(head)) {
-      log(`[validation] the link scan has not reached block ${head}; nothing is answered this run`);
-      return out;
-    }
-    if (!shadowRun && (s.answerCursor?.block ?? cfg.fromBlock) <= head) {
-      log(`[validation] what was answered is read only to block ${(s.answerCursor?.block ?? cfg.fromBlock) - 1}, not ${head}; nothing is answered this run`);
-      return out;
+      log(`[validation] the link scan has not reached block ${head}; only a slash's zero goes out this run`);
+      zerosOnly = true;
+    } else if (!answersRead) {
+      log(`[validation] what was answered is read only to block ${(s.answerCursor?.block ?? cfg.fromBlock) - 1}, not ${head}; only a slash's zero goes out this run`);
+      zerosOnly = true;
     }
 
     // The request each Sigvara agent's score was answered on this run, outside a slash: what the
@@ -392,6 +415,29 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
       return [request, f.uri, f.hash];
     };
 
+    // Sets a slashed agent's answer on 8004 agent `id` to zero, when the chain says it is still that
+    // agent's live answer and not zero already. A slashed agent reads as zero wherever its answer is
+    // live, whatever the link does after (ADR 0014, section 2.4), and the contract never retires it.
+    // Returns STOP when the cap is reached, else whether to try again next run.
+    async function zero(id, didHash, why, reason) {
+      const rec = answers[id];
+      const current = await view.current(id, rec.request);
+      if (!current || current.tag !== policy.ANSWER_TAG || current.didHash !== didHash) {
+        // Nothing of this agent's is live there after all. The records follow the chain.
+        if (recording) {
+          if (current) answers[id] = { ...rec, ...current };
+          else delete answers[id];
+        }
+        return false;
+      }
+      if (current.value === 0) return false;
+      if (capped(true)) return STOP;
+      const entry = { kind: 'answer', didHash, agentId: id, request: rec.request, value: 0, earned: 0, block: head, reason: `${why.kind}, ${reason}` };
+      const result = await send('answer', id, answerArgs(id, rec.request, didHash, 0, 0, why), entry);
+      if (result === 'sent' && recording) answers[id] = { ...rec, value: 0, block: head, day: today, at: readAt.time };
+      return result === 'again';
+    }
+
     // Brings one Sigvara agent's answers up to date. Returns 'done', 'keep' (try again next run) or
     // STOP (the run's transaction cap is reached; nothing more is sent).
     async function handle(didHash, why) {
@@ -399,6 +445,13 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
       const info = await chain.getAgentInfo(didHash, head);
       const registered = !ZERO_ADDRESS.test(String(info.operator));
       const slashed = registered && Number(info.status) === SLASHED;
+      // Until the links and what was answered are both known to the read block, only a slash's zero
+      // goes out, on every agent already answered for it, the linked one included. The rest waits.
+      if (zerosOnly) {
+        if (!slashed) return 'keep';
+        for (const id of carriers(didHash)) if (await zero(id, didHash, why, 'slashed') === STOP) return STOP;
+        return 'keep';
+      }
       const linkedTo = registered ? await scanner.claimedAgentAt(didHash, info.operator, head) : undefined;
       const target = linkedTo === undefined ? undefined : policy.agentKey(linkedTo);
       let keep = false;
@@ -454,6 +507,12 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
           out.skipped.push({ didHash, agentId: old, reason: `refused earlier today: ${s.refusals[old].reason}` });
           continue;
         }
+        if (slashed) {
+          const zeroed = await zero(old, didHash, why, 'slashed, no longer linked');
+          if (zeroed === STOP) return STOP;
+          if (zeroed) keep = true;
+          continue;
+        }
         const rec = answers[old];
         const current = await view.current(old, rec.request);
         if (!current || current.tag !== policy.ANSWER_TAG || current.didHash !== didHash) {
@@ -462,17 +521,6 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
             if (current) answers[old] = { ...rec, ...current };
             else delete answers[old];
           }
-          continue;
-        }
-        if (slashed) {
-          // A slashed agent reads as zero wherever its answer is live, whatever the link does after
-          // (ADR 0014, section 2.4). The contract never retires it.
-          if (current.value === 0) continue;
-          if (capped(true)) return STOP;
-          const entry = { kind: 'answer', didHash, agentId: old, request: rec.request, value: 0, earned: 0, block: head, reason: `${why.kind}, slashed, no longer linked` };
-          const result = await send('answer', old, answerArgs(old, rec.request, didHash, 0, 0, why), entry);
-          if (result === 'sent' && recording) answers[old] = { ...rec, value: 0, block: head, day: today, at: readAt.time };
-          if (result === 'again') keep = true;
           continue;
         }
         // Retired once the link no longer holds, or once this agent's score has been answered on

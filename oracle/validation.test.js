@@ -73,6 +73,7 @@ function setup({ mode = 'shadow', cfg = {}, ...o } = {}) {
     answerReadFails: false,
     lookupFails: new Set(), // 8004 agents whose list of requests the registry does not return
     lookupReads: 0,
+    answerReads: 0,
     beforeSend: null, // what changes on chain between the block read at and the estimate
     refuseNext: null, // { agentId, data }: the next send for that agent is refused with this revert
     ...o,
@@ -137,6 +138,15 @@ function setup({ mode = 'shadow', cfg = {}, ...o } = {}) {
       covers: (block) => (typeof w.covers === 'number' ? block <= w.covers : w.covers),
       claimants: (d) => w.claims[d] ?? [],
       claimedAgentIds: () => [...new Set(Object.values(w.claims).flat())],
+      // Oldest first: each list in w.claims is newest first, and w.claimBlocks can place a claim.
+      claimList: () => {
+        const list = [];
+        let n = 0;
+        for (const [d, ids] of Object.entries(w.claims)) {
+          for (const id of [...ids].reverse()) list.push({ agentId: String(id), didHash: d, block: w.claimBlocks?.[id] ?? 100 + n++, logIndex: 0 });
+        }
+        return list.sort((a, b) => a.block - b.block);
+      },
       didsClaimedBy: (agentId) => Object.keys(w.claims).filter((d) => w.claims[d].includes(String(agentId))),
       claimedAgentAt: counted((d, operator) => (w.claims[d] ?? []).find((id) => w.agents[id]?.names === d && w.agents[id]?.owner === operator)),
     },
@@ -163,6 +173,7 @@ function setup({ mode = 'shadow', cfg = {}, ...o } = {}) {
         return w.requests.find((x) => x.requestHash === r)?.validator ?? VALIDATOR;
       },
       answerEvents: async (from, to) => {
+        w.answerReads += 1;
         if (w.answerReadFails) throw new Error('the node did not answer');
         return w.answerLog.filter((e) => e.validator === w.validatorNow && e.block >= from && e.block <= to);
       },
@@ -777,6 +788,93 @@ test('live mode: no more than the transactions left in the cycle; the rest go ne
   w.head += 5;
   await pass.runOnce();
   assert.deepEqual(w.sends.map((s) => s.agentId).sort(), ['7', '8']);
+});
+
+test("one Sigvara agent's many claims do not use up another's lookups", async () => {
+  // did(1)'s operator has claimed 30 8004 agents, none of which has asked. did(2)'s agent 99, claimed
+  // after all of them, has: it is looked up in the first run, though the first 30 would use the reads.
+  const ids = Array.from({ length: 30 }, (_, i) => String(200 + i));
+  const claimBlocks = Object.fromEntries(ids.map((id, i) => [id, 100 + i]));
+  claimBlocks[99] = 140;
+  const { w, pass, state } = setup({
+    requests: [{ agentId: '99', requestHash: req(99), block: 141, logIndex: 0 }],
+    operators: { [did(1)]: OPERATOR, [did(2)]: OPERATOR },
+    agents: { 99: { names: did(2), owner: OPERATOR } },
+    claims: { [did(1)]: [...ids].reverse(), [did(2)]: ['99'] },
+    claimBlocks,
+    spendable: { [did(1)]: 47, [did(2)]: 30 },
+    earned: { [did(1)]: 52, [did(2)]: 30 },
+    head: 150,
+  });
+  const r = await pass.runOnce();
+  assert.equal(state().requests[99], req(99));
+  assert.deepEqual(r.planned.map((p) => [p.agentId, p.value]), [['99', 30]]);
+  assert.ok(w.lookupReads <= 20);
+});
+
+test("live mode: a slash's zero goes out while the link scan is behind; anything else waits for it", async () => {
+  const { w, pass } = setup({ mode: 'live' });
+  await pass.runOnce();
+  w.covers = w.head; // the link scan stops here
+  w.spendable[did(1)] = 50;
+  event(w, 'updated', did(1));
+  nextDay(w);
+  await pass.runOnce();
+  assert.deepEqual(w.sends.map((s) => s.args[2]), [47], 'the new score waits for the link scan');
+  slash(w, did(1));
+  await pass.runOnce();
+  assert.deepEqual(w.sends.map((s) => s.args[2]), [47, 0], 'the zero does not');
+  assert.deepEqual(w.refused, []);
+});
+
+test("live mode: a slash's zero goes out while the validator's own logs cannot be read", async () => {
+  const { w, pass } = setup({ mode: 'live' });
+  await pass.runOnce();
+  w.answerReadFails = true;
+  slash(w, did(1));
+  await pass.runOnce();
+  assert.deepEqual(w.sends.map((s) => s.args[2]), [47, 0]);
+  assert.deepEqual(w.refused, []);
+});
+
+test('live mode: a lost state file is read back a bounded number of windows a run', async () => {
+  const { w, pass, dropState } = setup({ mode: 'live', cfg: { chunkSize: 10 } });
+  await pass.runOnce();
+  dropState();
+  // 2,000 blocks of the validator's logs to read again, in windows of 10.
+  w.head = 2_100;
+  w.answerReads = 0;
+  w.spendable[did(1)] = 50;
+  event(w, 'updated', did(1));
+  nextDay(w);
+  await pass.runOnce();
+  assert.ok(w.answerReads <= 50, `${w.answerReads} windows in one run`);
+  assert.deepEqual(w.sends.map((s) => s.args[2]), [47], 'nothing but a zero goes out until the logs are read');
+  for (let i = 0; i < 5 && w.sends.length === 1; i++) { w.head += 1; await pass.runOnce(); }
+  assert.deepEqual(w.sends.map((s) => s.args[2]), [47, 50], 'then the new score');
+});
+
+test('live mode: after a lost state file, the daily read waits until the validator\'s logs are read back', async () => {
+  // Agent 7 is answered late in the logs' history. Then its link ends and its claim is gone, so
+  // nothing but the validator's own logs says its answer is live, and the state file is lost.
+  const { w, pass, dropState } = setup({ mode: 'live', cfg: { chunkSize: 10 }, head: 1_500 });
+  // The first live run has 1,400 blocks of the validator's logs to read, 50 windows of 10 a run.
+  for (let i = 0; i < 5 && !w.sends.length; i++) { w.head += 1; await pass.runOnce(); }
+  assert.deepEqual(w.sends.map((s) => s.kind), ['answer']);
+  w.agents[7].names = '0x';
+  w.claims = {};
+  dropState();
+  w.head = 2_100;
+  for (let i = 0; i < 6 && !w.sends.some((s) => s.kind === 'retire'); i++) { w.head += 1; await pass.runOnce(); }
+  assert.deepEqual(w.sends.map((s) => s.kind), ['answer', 'retire'], 'retired the same day, once the logs are read back');
+  assert.deepEqual(w.refused, []);
+});
+
+test("shadow mode keeps the validator's own logs read to the block, for a switch to live", async () => {
+  const { w, pass, state } = setup();
+  await pass.runOnce();
+  assert.equal(state().answerCursor.block, w.head + 1);
+  assert.ok(w.answerReads >= 1);
 });
 
 // The review of 28 November 2026 found that the pass, reading a newer head than the feedback pass's link

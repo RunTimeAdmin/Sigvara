@@ -596,21 +596,27 @@ operator, is retired, but never after a slash.
 
 What it reads grows with the ERC-8004 agents operators have claimed, never with the requests anyone
 opens. An agent claimed for the first time has its requests looked up in the registry's own list of
-them (`getAgentValidations`), at most 20 reads a run between all such agents. One still waiting for its
-first request is watched in the `ValidationRequest` logs from then on, and an agent's later requests
-are never read. In live mode, what has been answered comes from the validator's own `Answered` and
-`Retired` logs, which only its owner can make, and nothing is sent until they have been read to the
-run's block.
+them (`getAgentValidations`), at most 20 reads a run. The reads go one agent per Sigvara agent at a
+time, oldest claim first, so one operator's many claims cannot hold back another's. One still waiting
+for its first request is watched in the `ValidationRequest` logs from then on, and an agent's later
+requests are never read. What has been answered comes from the validator's own `Answered` and `Retired`
+logs, which only its owner can make, read up to 50 windows of `LOG_CHUNK_SIZE` blocks a run, in shadow
+mode too, so a switch to live finds them current.
+
+Until the link scan and, in live mode, the validator's logs have both been read to the run's block,
+only a slash's zero goes out, on the agents already answered for that Sigvara agent: where its score is
+live needs no link, and each is checked against the chain before it is sent. Everything else waits.
 
 Its mode is its own: `VALIDATE_MODE=shadow` (the default) logs `[validation] run: N planned, 0 sent,
 M skipped (...)`, and each answer it would send as `shadow: answer agent <id> ← <score>`, whatever
 `PUBLISH_MODE` is. Its state is the `validationState` part of `/data/publisher-state.json`, backed up
 with the rest. All of it can be rebuilt from the chain: a lost state file is read again from
-`VALIDATE_FROM_BLOCK`, the validator's logs first, and nothing is answered until that is done.
-`PUBLISH_MAX_TXS_PER_RUN` caps the cycle: the validation pass sends at most what the feedback run left,
-except a slash's zero, which may use the whole cap. The signer's `SIGNER_MAX_PER_HOUR` covers both
-passes. A new validator address starts the records over; answers the old contract gave stay as they
-were, slashed agents' included.
+`VALIDATE_FROM_BLOCK`, the validator's logs first, over as many runs as that takes, and the daily read
+waits until it is done. `PUBLISH_MAX_TXS_PER_RUN` caps the cycle: the validation pass sends at most what
+the feedback run left, except a slash's zero, which may use the whole cap again, so a cycle with a slash
+can send up to twice the cap. The signer's `SIGNER_MAX_PER_HOUR` covers both passes. A new validator
+address starts the records over; answers the old contract gave stay as they were, slashed agents'
+included.
 
 **Going live**, in this order:
 
@@ -649,9 +655,11 @@ were, slashed agents' included.
   next run.
 - `reading new requests failed`, `looking up agent ...'s requests failed` or `reading new scores failed`
   leaves that read where it was, to resume next run. What is already pending is still answered.
-- `what was answered is read only to block ...` means the validator's own logs could not be read to the
-  run's block. Nothing is sent until they are, since an answer whose link has ended could otherwise be
-  missed.
+- `the link scan has not reached block ...` or `what was answered is read only to block ...`, each
+  ending `only a slash's zero goes out this run`: the link scan, or the validator's own logs, are not
+  yet read to the run's block, after a failed read or while a lost state file is read back. Until they
+  are, a slash's zero still goes out on agents already answered, and nothing else, since an answer
+  could otherwise go to the wrong agent, or one whose link has ended could be missed.
 - `could not read SigvaraValidator ...` at start means the node did not answer; the pass is set up at
   the next cycle that can read it.
 
