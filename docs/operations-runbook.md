@@ -26,7 +26,7 @@ one to trust when this table has gone stale.
 | Event index | `archipelago-standby` | `b95f0aa` | 5 November, 13:31 |
 | Watcher | a third host | `8f7b6bc` | 17 November, 19:38 |
 | Policy signer | `packrai-vps` | `93c244b` | 29 November, 02:37 |
-| ERC-8004 publisher | `archipelago-standby` | `21e3907` | 29 November, 04:02 |
+| ERC-8004 publisher | `archipelago-standby` | `6ca8167` | 29 November, 05:19 |
 | Slash keepers | `archipelago-standby`, `packrai-vps` | `21e3907` | 29 November, 04:02 |
 
 Open items are listed in the [launch checklist](launch-checklist.md#where-this-stands).
@@ -446,7 +446,9 @@ Sigvara's own registration (agent 897764). The design and David's decisions are 
 `FROM_BLOCK` (SigvaraIdentity's deployment block, the same as the operators'), so a link log naming
 any other didHash costs no read, and its link scan stops where that scan has reached. On a first
 start, or after a lost state file, it reads every registration since `FROM_BLOCK`, about 1,200
-windows on Arc testnet, and posts nothing until it has. What it has read is kept between runs.
+windows on Arc testnet, and posts nothing until it has. What it has read is kept between runs. On 29
+November 2026 that took an hour and 40 minutes at Arc's public rate limit, and its rate-limited runs
+raised the failed-runs alert once (see Alerts below), then the notice that it was running again.
 
 **Shadow mode** (`PUBLISH_MODE=shadow`, the default) reads everything and sends nothing. Each run
 logs `[publisher] run: N planned, 0 sent, M skipped (reason: count, ...)`, and each post it would
