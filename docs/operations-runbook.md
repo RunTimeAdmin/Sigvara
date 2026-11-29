@@ -16,7 +16,7 @@ key is [incident-operator-key.md](incident-operator-key.md); bringing up an oper
 | State volume | `sigvara-oracle_oracle_state` | `sigvara-checker_checker_state` |
 | Local port, for `/metrics` | `127.0.0.1:3030` | `127.0.0.1:3031` |
 
-**What runs what, as of 22 November 2026.** Each public `/health` names its own commit, and that is the
+**What runs what, as of 29 November 2026.** Each public `/health` names its own commit, and that is the
 one to trust when this table has gone stale.
 
 | Service | Host | Commit | Since (UTC) |
@@ -25,8 +25,8 @@ one to trust when this table has gone stale.
 | Checker | `packrai-vps` | `ab89294` | 22 November, 16:17 |
 | Event index | `archipelago-standby` | `b95f0aa` | 5 November, 13:31 |
 | Watcher | a third host | `8f7b6bc` | 17 November, 19:38 |
-| Policy signer | `packrai-vps` | `8f7b6bc` | 17 November, 19:38 |
-| ERC-8004 publisher | `archipelago-standby` | `acf8206` | 21 November, 16:31 |
+| Policy signer | `packrai-vps` | `93c244b` | 29 November, 02:37 |
+| ERC-8004 publisher | `archipelago-standby` | `cca67e9` | 29 November, 02:58 |
 | Slash keepers | `archipelago-standby`, `packrai-vps` | `8f7b6bc` | 17 November, 19:40 |
 
 Open items are listed in the [launch checklist](launch-checklist.md#where-this-stands).
