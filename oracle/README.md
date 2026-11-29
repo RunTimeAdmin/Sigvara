@@ -979,7 +979,7 @@ and then its silence means nothing. The slash keeper (`keeper.js`) has its own s
 | `PORT` | `3030` | HTTP port |
 | `TRUSTED_PROXIES` | (empty) | Addresses or CIDR ranges, comma-separated, whose `X-Forwarded-For` is believed besides loopback. Behind a reverse proxy in a container set the proxy network, for example `172.16.0.0/12`; otherwise every visitor shares one rate-limit bucket |
 | `ORACLE_SCOPES_<NAME>` | (all) | Restricts the credential `ORACLE_TOKEN_<NAME>` to a list of `attest`, `flag`, `link`, `epoch` |
-| `FROM_BLOCK` | `0` | Block to start scanning AgentRegistered events from |
+| `FROM_BLOCK` | `0` | Block the registry scan starts from: the identity registry's status and operator logs |
 | `LOG_CHUNK_SIZE` | `2000` | Max blocks per eth_getLogs call |
 | `FEE_REGISTRY_ADDRESS` | (empty) | SigvaraEpochFees address for fee-gated scoring |
 | `EXTERNAL_RPC` | (empty) | RPC for ERC-8004 external score lookups |
@@ -1287,7 +1287,7 @@ The oracle persists the following to `ORACLE_STATE_PATH`:
 - **paymentEvents**: Per-agent verified payments, one record each (`txHash`, settlement time, amount, payer, outcome, and `blockNumber` for anything credited since 3 Oct 2026). Stored individually rather than as a running total, because a total cannot be decayed. Records whose weight falls below a thousandth are pruned once per epoch. A scored-chain payment read again once its block was final carries `rereadBlock`, the finalized block it was read against, and one the chain no longer held also `removedAt` and `removedWhy` (ADR 0012); a file holding a removal is format 6, which an older build refuses
 - **usedPaymentTxs**: Settlements already credited, as `txHash|didHash|payer`, so the same receipt cannot be counted twice for the same agent from the same sender. Keyed by all three because one transaction can pay several agents and can carry several senders, and collapsing either loses what the per-payer cap and the distinct counterparty count read. Shorter keys from before each change are still honoured and block everything below them, since what they omit is not recoverable, so pruning leaves them. Pruning a record drops its full key, and **prunedBefore** keeps the latest cutoff that happened at: no settlement older than pruning keeps, or than that cutoff, is credited by any path
 - **droppedPayments** and **dropFloors**: The keys of payments the ledger caps dropped, with their settlement times, so that a dropped payment is not credited again. They are bounded by the same caps; an agent past its share forgets its oldest, and its floor is the latest settlement time it forgot at, at or before which no payment to it is credited. A file holding a floor is format 5, which an older build refuses
-- **scanState**: The `AgentRegistered` log scan cursor, checkpointed per chunk so a rate-limited scan resumes instead of restarting from `FROM_BLOCK`
+- **scanState**: The registry scan's cursor and the agents it holds, each from its first bond, checkpointed per chunk so a rate-limited scan resumes instead of restarting from `FROM_BLOCK`
 - **paymentScanState**: The payment scan checkpoint. `PAYMENT_SCAN_FROM_BLOCK` applies only while there is none
 - **divergences**: In checker mode, the disagreements with the primary that `GET /divergence` serves, capped per agent and pruned by age
 - **schemaVersion** and **chainId**: The format the file was written in, and the chain it belongs to, recorded the first time the oracle checks which chain its RPC serves
