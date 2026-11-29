@@ -412,6 +412,45 @@ timing and its own records, and takes only "delivered" until negatives are switc
 `test/vectors/payment-outcome.json` in the repository holds the cases both functions are
 tested against, and the same cases are checked on chain with OpenZeppelin's own code.
 
+## ERC-8004 validation: `requestValidation` and `readValidation`
+
+From 1.0.0-alpha.24.
+
+Sigvara answers ERC-8004 validation requests with the spendable score of the Sigvara agent an
+ERC-8004 agent is linked to, so the score sits in the Validation Registry, where readers of
+ERC-8004 already look
+([ADR 0014](https://github.com/RunTimeAdmin/sigvara/blob/main/docs/adr/0014-answer-erc8004-validation-requests.md)).
+The agent asks once, from the wallet that owns it, after
+[linking](https://github.com/RunTimeAdmin/sigvara/blob/main/docs/integration.md#linking-an-erc-8004-identity):
+
+```typescript
+import { requestValidation, ARC_TESTNET_VALIDATION } from '@sigvara/protocol-sdk';
+
+const { requestHash, txHash } = await requestValidation(ownerWallet, agentId, ARC_TESTNET_VALIDATION);
+```
+
+Sigvara answers an agent's first request only, so `requestValidation` refuses when the agent has
+asked already. It keeps the answer current: a changed score at most once a UTC day, a slash's
+zero at once, and an unchanged score again every 7 days. `validationRequestFile` gives the
+request's URI and hash for a wallet that sends the transaction itself.
+
+Anyone reads the answer:
+
+```typescript
+import { readValidation, ARC_TESTNET_VALIDATION } from '@sigvara/protocol-sdk';
+
+const answer = await readValidation(provider, agentId, ARC_TESTNET_VALIDATION);
+const current = answer.status === 'answered' && Date.now() / 1000 - answer.lastUpdate < 8 * 86_400;
+if (current && answer.score >= 40) {
+  // a score of at least 40, sent or confirmed in the last 8 days
+}
+```
+
+`none` means no request of the agent's has been answered yet, and `retired` that its link ended
+or moved to another ERC-8004 agent, so there is no score. The read costs two calls however many
+requests the agent has opened, and refuses an answer that does not name this agent and
+validator. Both functions refuse a provider on another chain than the deployment's.
+
 ## Trust lookups for agents: `sigvara-mcp`
 
 From 1.0.0-alpha.15.

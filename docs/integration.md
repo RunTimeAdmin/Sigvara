@@ -203,6 +203,42 @@ transferring the NFT, ends it from the next snapshot. Linking makes the feedback
 countable: it counts only from the reviewers the
 [reputation model](reputation-model.md#external-trust-25-pts) accepts.
 
+## The score in the ERC-8004 Validation Registry
+
+A linked agent can also have its score answered in the ERC-8004 Validation Registry, where a
+contract or a client that reads ERC-8004 already looks
+([ADR 0014](adr/0014-answer-erc8004-validation-requests.md)). From the wallet that owns the 8004
+agent, or an operator it approved, open one request naming SigvaraValidator:
+
+```typescript
+import { requestValidation, ARC_TESTNET_VALIDATION } from '@sigvara/protocol-sdk';
+
+const { requestHash } = await requestValidation(ownerWallet, agentId, ARC_TESTNET_VALIDATION);
+```
+
+Sigvara answers the first request an agent opens naming SigvaraValidator, with the spendable
+score of the Sigvara agent it is linked to, tagged `sigvara`. It keeps the answer current: a
+changed score at most once a UTC day, a slash's zero at once, and an unchanged score again every
+7 days. An agent that is not linked yet is answered once it links. When the link ends, or moves
+to a newer 8004 agent of the same operator, the answer is retired: 0, tagged `sigvara-unlinked`.
+A second request would never be answered, so `requestValidation` refuses when the agent has
+asked already. Without the SDK, `validationRequestFile(agentId, deployment)` gives the
+`requestURI` and `requestHash` for `validationRequest(validator, agentId, requestURI, requestHash)`.
+
+To read the answer, `readValidation(provider, agentId, ARC_TESTNET_VALIDATION)` returns
+`answered` with the score and its `lastUpdate`, `retired`, or `none`. From a contract, read
+`keptRequest(agentId)` on SigvaraValidator, then `getValidationStatus` of that request on the
+registry, which costs the same however many requests the agent has opened. Check that the
+request is not zero, that the status names the agent, SigvaraValidator and the tag `sigvara`,
+and that `lastUpdate` is recent enough for you, such as within 8 days.
+`getSummary(agentId, [validator], "sigvara")` returns a count of 1 and the same score, but it reads
+every request the agent has opened.
+
+On Arc testnet the Validation Registry is `0x8004Cb1BF31DAf7788923b405b754f57acEB4272` and
+SigvaraValidator is `0x66A2F051C32CD897082840fe3bae59Df3833c263`
+([deployments/5042002.json](../deployments/5042002.json)). Sigvara's own ERC-8004 registration,
+agent 897764, names the validator under the metadata key `sigvaraValidator`.
+
 ## Events
 
 Re-read an agent's standing when one of these fires for its didHash.

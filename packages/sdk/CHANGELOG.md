@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added: asking for and reading Sigvara's answer in the ERC-8004 Validation Registry
+
+`requestValidation(signer, agentId, deployment)` opens the one validation request an ERC-8004 agent needs for
+Sigvara to answer it with its linked Sigvara agent's score, and refuses when the agent has asked already, since a
+second request would never be answered. `readValidation(provider, agentId, deployment)` reads the answer through
+the request SigvaraValidator keeps, as `answered` with the score and `lastUpdate`, `retired`, or `none`, at a cost
+that does not grow with the agent's requests. `validationRequestFile` builds the request's URI and hash, and
+`ARC_TESTNET_VALIDATION` holds the Arc testnet addresses. See ADR 0014.
+
 ## 1.0.0-alpha.23
 
 ### Fixed: the x402 guard checked only the body when it could not read the header

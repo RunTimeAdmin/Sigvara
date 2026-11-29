@@ -1,6 +1,6 @@
 # Sigvara roadmap
 
-As of 24 November 2026. This is the one list of what comes next. The [launch checklist](launch-checklist.md) holds the detail of each mainnet gate, and [section 8 of the whitepaper](whitepaper.md#8-roadmap) keeps the reasoning behind the main steps.
+As of 29 November 2026. This is the one list of what comes next. The [launch checklist](launch-checklist.md) holds the detail of each mainnet gate, and [section 8 of the whitepaper](whitepaper.md#8-roadmap) keeps the reasoning behind the main steps.
 
 **The goal:** someone outside the team accepts or refuses an agent in production because of its Sigvara score, on mainnet.
 
@@ -53,7 +53,7 @@ Ideas with a place on the list but no work under way. Each moves up when its eve
 | Proof of personhood for reviewers | A partner asks for it, or real outside reviewers exist | An ADR: reviewers proven to be one person count as one cluster. Oracle side, one provider, opt-in |
 | Solana payments | A partner has payers there | The same pattern as ADR 0009: read payments directly, with no bridge |
 | Bond-based eligibility tiers | A partner's job sizes | Docs only. `isTrusted(agent, minScore, minBond)` already does it |
-| The ERC-8004 Validation Registry | A partner or a registry user asks | Publish CounterAudit validations |
+| Validations of single payments or jobs in the ERC-8004 Validation Registry. The score itself has answered requests there on Arc testnet since 29 November 2026 ([ADR 0014](adr/0014-answer-erc8004-validation-requests.md), [integration guide](integration.md#the-score-in-the-erc-8004-validation-registry)) | A partner or a registry user asks | Publish CounterAudit validations, or answer a request that names one payment on the same validator (ADR 0014, option F) |
 | Evidence bundles, and a `payment_verified` status in the SDK | An integrator wants to re-verify old roots | An ADR on what a bundle holds |
 | Bonded score challenges: anyone who posts a bond can contest a proposed score during its 6-hour window, and is paid if the contest holds. Today only the committee can reject a proposal, and the checker that recomputes it is run by the team too | Outside consumers reaches 1, or a wrong score is finalized that the checker missed | An ADR on the challenger's bond, who rules a contest, and where a reward comes from. It touches the committee's sole power to reject ([ADR 0005](adr/0005-governance-and-emergency-powers.md)) and the rule that nobody profits from a slash |
 
