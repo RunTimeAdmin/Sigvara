@@ -124,3 +124,34 @@ test('didsClaimedBy and claimants answer from the kept claims, with no read', ()
   assert.deepEqual(scanner.claimants(did(1)), ['9', '7'], 'newest claim first');
   assert.deepEqual(scanner.claimants(did(3)), []);
 });
+
+test('a claim counts only once its agent had bonded by the claim\'s block, and one naming an agent that had not costs no read', async () => {
+  // did(1) bonded at block 150 (ADR 0013). Its operator's 8004 agent 7 names it at block 140 and again at 160.
+  const logs = [
+    { agentId: 7n, value: did(1), blockNumber: 140, logIndex: 0 },
+    { agentId: 7n, value: did(1), blockNumber: 160, logIndex: 0 },
+  ];
+  let state = null;
+  let reads = 0;
+  const scanner = createLinkScanner({
+    chain: {
+      readWithBackoff: (_label, fn) => fn(),
+      isTransientReadError: () => false,
+      getAgentInfo: async () => { reads += 1; return { operator: OPERATOR }; },
+    },
+    external: {
+      latestBlock: async () => 200,
+      readLinkLogs: async () => logs,
+      ownerAt: async () => OPERATOR,
+      claimHolds: async () => true,
+    },
+    fromBlock: 100, chunkSize: 1000,
+    getState: () => state, setState: (s) => { state = s; }, persist: () => {},
+  });
+  const asked = [];
+  const bondedBy = (didHash, block) => { asked.push([didHash, block]); return didHash === did(1) && block >= 150; };
+  assert.equal(await scanner.scan({ known: bondedBy }), 1);
+  assert.deepEqual(asked, [[did(1), 140], [did(1), 160]], 'asked as of each claim\'s block');
+  assert.deepEqual(state.claims[did(1)], [{ agentId: '7', block: 160, logIndex: 0 }], 'only the claim made after the bond');
+  assert.equal(reads, 1, 'the claim from before the bond cost no read');
+});

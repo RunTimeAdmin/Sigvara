@@ -75,6 +75,10 @@ services:
       PORT: "3030"
       ORACLE_STATE_PATH: /data/oracle-state.json
       ORACLE_PRIVATE_KEY_FILE: /run/secrets/oracle_key
+      # V8's own heap limit in a 768 MB container is 432 MB, measured on 29 November 2026, so a save the ledger
+      # caps allow (oracle/config.js) could run out of heap well inside the container's limit. 640 leaves the rest
+      # of the process room.
+      NODE_OPTIONS: --max-old-space-size=640
     secrets:
       - oracle_key
     ports:
@@ -102,6 +106,10 @@ services:
       PORT: "3030"
       ORACLE_STATE_PATH: /data/oracle-state.json
       ORACLE_PRIVATE_KEY_FILE: /run/secrets/oracle_key
+      # V8's own heap limit in a 768 MB container is 432 MB, measured on 29 November 2026, so a save the ledger
+      # caps allow (oracle/config.js) could run out of heap well inside the container's limit. 640 leaves the rest
+      # of the process room.
+      NODE_OPTIONS: --max-old-space-size=640
     secrets:
       - oracle_key
     ports:

@@ -999,14 +999,14 @@ async function linkedAgentId(didHash, operator, blockTag) {
 }
 
 /**
- * Reads the links made on chain since the last scan (link-scan.js). `agents` is what the registry
- * scan found: a log naming any other didHash costs no read, and this scan reads no further than
- * the registry scan did, so an agent registered after it is never mistaken for one that does not
- * exist. What a scan that falls behind costs is decided in the epoch (uncheckedLinkAgents).
+ * Reads the links made on chain since the last scan (link-scan.js). A claim counts only once its agent had bonded by
+ * the claim's block, as its evidence does (ADR 0013): a log naming any other didHash costs no read, and this scan reads
+ * no further than the registry scan did, so a bond it has read decides alike on every operator. What a scan that falls
+ * behind costs is decided in the epoch (uncheckedLinkAgents).
  */
-async function runLinkScan(agents) {
+async function runLinkScan() {
   const found = await linkScanner.scan({
-    known: new Set(agents.map((a) => String(a.didHash).toLowerCase())),
+    known: chain.bondedBy,
     upTo: chain.getScanState()?.lastScannedBlock ?? Infinity,
   });
   if (found) console.log(`[oracle] ERC-8004 link scan: ${found} link(s) made on chain`);
@@ -1200,7 +1200,7 @@ async function runPaymentScan(agents) {
   const provider = chain.getProvider();
   const head = await provider.getBlockNumber();
   // No further than the registry scan has read, as the link scan (runLinkScan). Transfers are asked for only to
-  // the agents it knows, so past it a payment to an agent registered since would be passed over for good.
+  // the agents it holds, so past it a payment to an agent that bonded since would be passed over for good.
   const reach = chain.getScanState()?.lastScannedBlock;
   // Nor past the finalized block, as the attested path (ADR 0012). On Arc it is ahead of the safe head anyway.
   const finalized = await chain.readWithBackoff('payment-scan finalized block', () => provider.getBlock('finalized'));
@@ -1255,7 +1255,7 @@ async function runPaymentScan(agents) {
     // Ask the store, so the scan's pre-check and creditPayment cannot drift apart.
     isUsed: (txHash, didHash, payer) => isCredited(txHash, didHash, payer),
     minAmount: paymentCfg.minAmount,
-    registeredBlockOf: (didHash) => byDid.get(didHash)?.blockNumber ?? null,
+    // Every agent here is held from its first bond, so a payment from before the agent is held is before its bond.
     bondedBlockOf: (didHash) => byDid.get(didHash)?.bondedBlock ?? null,
   });
 
@@ -1513,10 +1513,10 @@ async function evidenceCutFor() {
   if ((scoredStale || chainsStale) && wantMs !== lastRescanForMs) {
     lastRescanForMs = wantMs;
     // The registry is read again first. A scan moves its cursor past every block in its range, so with
-    // the list this epoch started from, a payment to an agent registered since would be lost for good.
+    // the list this epoch started from, a payment to an agent that bonded since would be lost for good.
     let agents = null;
     try {
-      agents = (await chain.getRegisteredAgents()).filter(chain.hasBonded);
+      agents = await chain.getRegisteredAgents();
     } catch (err) {
       console.error(`[oracle] could not read the registry again, so the scans stay where they are: ${err.message}`);
     }
@@ -1592,11 +1592,9 @@ async function runEpochInner() {
     return;
   }
 
-  // From here on only the agents that have bonded are read or scanned for: an agent's evidence starts at its first
-  // bond (ADR 0013), and a registration costs only gas. The link scan, which asks nothing per agent, takes them all.
-  const registered = agents;
-  agents = registered.filter(chain.hasBonded);
-  console.log(`[oracle] ${registered.length} agent(s) found, ${agents.length} bonded`);
+  // Only the agents that have bonded are held, read or scanned for: an agent's evidence starts at its first bond
+  // (ADR 0013), and a registration costs only gas.
+  console.log(`[oracle] ${agents.length} bonded agent(s)`);
 
   // Each payment chain that is on first (ADR 0009), however long that takes, so that the scored chain's
   // scan stays the last thing read before scoring, as it is with none. runPaymentChainScans logs its own
@@ -1619,7 +1617,7 @@ async function runEpochInner() {
     if (external.chainState().chainId === null) await external.refreshChainId();
     if (onChainLinks()) {
       try {
-        await runLinkScan(registered);
+        await runLinkScan();
       } catch (err) {
         console.error('[oracle] ERC-8004 link scan failed:', err.message);
       }
@@ -2719,14 +2717,18 @@ function heldOutcomeReply(didHash, txHash, posted, chainId = null) {
 }
 
 /**
- * The payment an outcome names on a payment chain (ADR 0009, section 7). The agent must be one the
- * registry scan has found, as the payment scan's must: the recipient's code on the scored chain is read
- * at the block it registered in.
+ * The payment an outcome names on a payment chain (ADR 0009, section 7). The recipient's code on the
+ * scored chain is read at the block the registry scan holds the agent from, its first bond's (ADR 0013).
+ * An agent it does not hold has not bonded as far as it has read, so the bond check that follows decides
+ * (bondedByPayment), and its code is read as it is now. One slashed and forgotten is not taken.
  * @throws {payments.PaymentError}
  */
 async function paymentOnChain(pc, didHash, info, txHash) {
-  const agent = chain.knownAgent(didHash);
-  if (!agent) throw new payments.PaymentError('agent_not_seen', 'this operator has not yet read this agent\'s registration; try again later');
+  const held = chain.knownAgent(didHash);
+  if (!held && Number(info.status) === chain.STATUS_SLASHED) {
+    throw new payments.PaymentError('agent_not_seen', 'this operator has not yet read this agent\'s registration; try again later');
+  }
+  const agent = held ?? { agentAddress: info.agentAddress };
   return paymentChains.lookUpPayment(pc, {
     provider: paymentChainProviders.get(pc.chainId),
     scoredProvider: chain.getProvider(),
@@ -3503,7 +3505,7 @@ async function handleRequest(req, res) {
       stateSource: getLoadReport().source,
       // Payment events held against the caps in store.js, and payments the caps refused since start.
       paymentLedger: ledgerStatus(),
-      // Registrations the registry scan holds, and how many have bonded, which are the ones read and scanned for
+      // The agents the registry scan holds, each from its first bond, which are the ones read and scanned for
       // (ADR 0013). Two operators should agree once both have read the same blocks.
       agents: chain.agentCounts(),
       // Held credits a reorganization removed (ADR 0012). Should be 0; the watcher alerts when it grows.

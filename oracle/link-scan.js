@@ -80,14 +80,16 @@ function createLinkScanner({ chain, external, fromBlock, chunkSize, getState, se
    * can set `sigvara` on an 8004 agent of their own, and enough such claims on one didHash would
    * push its operator's out of the list. Read as of the log's block, every reader decides the same.
    *
-   * Anyone can also post such logs in bulk to slow the scan. With `known`, the set of registered
-   * didHashes, one naming any other agent costs no read. Of the logs one 8004 agent emits in one
-   * block only the last is checked, since a claim holds by what that agent names as of the block's
-   * end: the earlier ones could not hold, whatever they name, so a burst in one block costs one
-   * read and the links found are the same. The checkpoint moves after every log, so a scan cut
-   * short resumes where it stopped.
+   * Anyone can also post such logs in bulk to slow the scan. With `known`, (didHash, block) => whether
+   * a claim's agent may be linked at the claim's block, one naming any other agent costs no read. The
+   * oracle and the publisher pass chain.bondedBy: a link counts only from the agent's first bond, as its
+   * evidence does (ADR 0013). Of the logs one 8004 agent emits in one block only the last is checked,
+   * since a claim holds by what that agent names as of the block's end: the earlier ones could not
+   * hold, whatever they name, so a burst in one block costs one read and the links found are the same.
+   * The checkpoint moves after every log, so a scan cut short resumes where it stopped.
    */
   async function scan({ known = null, upTo = Infinity, onClaim = null } = {}) {
+    const admits = (claim) => !known || known(claim.didHash, claim.block);
     const state = getState() ?? { cursor: null, claims: {} };
     if (!state.cursor) state.cursor = startCursor();
     const head = await chain.readWithBackoff('head', () => external.latestBlock());
@@ -106,7 +108,7 @@ function createLinkScanner({ chain, external, fromBlock, chunkSize, getState, se
           if (linkClaims.isBefore(log, state.cursor)) continue;
           const last = lastInBlock.get(`${log.agentId} ${log.blockNumber}`) === log;
           const claim = last ? linkClaims.claimFromLog(log) : null;
-          if (claim && (!known || known.has(claim.didHash)) && await claimMadeByOperator(claim, cache)) {
+          if (claim && admits(claim) && await claimMadeByOperator(claim, cache)) {
             linkClaims.addClaim(state.claims, claim);
             found++;
             if (onClaim) onClaim(claim);

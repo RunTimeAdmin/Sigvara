@@ -421,14 +421,14 @@ describe('POST /attest for a payment on a payment chain', () => {
     assert.equal((await post(oracle, agent.didHash, txHash, signed)).status, 200);
   });
 
-  test('says "not yet" for an agent the registry scan has not reached', async () => {
+  test('says "not yet" for an agent whose bond the registry scan has not reached', async () => {
     const { world } = await up();
     const late = world.addAgent();
     const payer = ethers.Wallet.createRandom();
     const txHash = base.addTx([{ from: payer.address, to: late.agentAddress, amount: AMOUNT }], FINALIZED - 10);
     const r = await post(oracle, late.didHash, txHash, await signOutcome(late.didHash, txHash, payer));
     assert.equal(r.status, 503, r.text);
-    assert.equal(r.body.code, 'agent_not_seen');
+    assert.equal(r.body.code, 'bond_not_seen');
   });
 
   test('refuses what cannot count: a chain not on, a bad chain id, a chain id with no signed outcome', async () => {

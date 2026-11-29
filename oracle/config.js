@@ -31,7 +31,9 @@ const NUMERIC = [
   ['PAYMENT_MAX_PER_PAYER', 'int', 0],
   ['PAYMENT_TRUST_WEIGHT', 'num', 0, 10],
   // The payment ledger's caps (store.js). Extrapolating state-serialize.js's measurements, a save of 500,000 events
-  // peaks near 550 MB, inside the 768 MB the mainnet compose file allows.
+  // peaks near 550 MB, inside the 640 MB heap the compose files give node (NODE_OPTIONS) in their 768 MB containers.
+  // Without that flag V8 stops at 432 MB there (measured on 29 November 2026), and a ledger near these ceilings would
+  // run out of heap first.
   ['PAYMENT_MAX_EVENTS_PER_AGENT', 'int', 1, 500_000],
   ['PAYMENT_MAX_EVENTS_TOTAL', 'int', 1, 500_000],
   ['PAYMENT_SCAN_FROM_BLOCK', 'int', 0],

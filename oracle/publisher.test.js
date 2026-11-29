@@ -992,8 +992,8 @@ test('a flood of link logs naming didHashes no agent was registered with costs t
     return { counted, w, claims: Object.keys(linkState.value?.claims ?? {}) };
   };
 
-  const filtered = await run({ scan: async () => ({ known: new Set([did(1)]), reach: 120 }) });
-  assert.deepEqual(filtered.counted, { agentInfo: 1, owner: 1 }, 'only the registered agent is read');
+  const filtered = await run({ scan: async () => ({ known: (d) => d === did(1), reach: 120 }) });
+  assert.deepEqual(filtered.counted, { agentInfo: 1, owner: 1 }, 'only the bonded agent is read');
   assert.deepEqual(filtered.claims, [did(1)], 'and its link is found');
   assert.deepEqual(kinds(filtered.w), ['post'], 'and posted to');
 
@@ -1008,10 +1008,11 @@ test('the link scan reads no further than the registry scan, and the run posts n
   deps.scanner.scan = async (options) => { asked.push(options); return 0; };
   deps.scanner.covers = (block) => asked[asked.length - 1].upTo >= block;
   let reach = 110;
-  const publisher = createPublisher({ ...deps, registry: { scan: async () => ({ known: new Set([did(1)]), reach }) } });
+  const known = (d) => d === did(1);
+  const publisher = createPublisher({ ...deps, registry: { scan: async () => ({ known, reach }) } });
 
   await publisher.runOnce();
-  assert.deepEqual([...asked[0].known], [did(1)], 'the agents the registry scan found');
+  assert.equal(asked[0].known, known, 'what the registry scan says of each claim');
   assert.equal(asked[0].upTo, 110, 'no further than it read');
   assert.deepEqual(w.sends, []);
   assert.ok(logs.some((l) => /link scan has not reached block 120/.test(l)));

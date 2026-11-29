@@ -79,7 +79,7 @@
 // handlers run. An epoch is switched on by naming the agents it should see:
 //
 //   {
-//     registered:      [ "<didhash>" ]  agents the registry returns (each also needs an `agents` entry)
+//     registered:      [ "<didhash>" ]  agents registered; the registry returns those that have bonded (each also needs an `agents` entry)
 //     registeredLater: [ "<didhash>" ]  agents it returns too, once clockSteps has moved the chain
 //     challengeWindow: seconds (default 21600)
 //     feeGating:       true to configure the epoch fee; epochFee: its size, as a decimal string
@@ -145,6 +145,16 @@ const asOf = (history, block) => [...history].reverse().find((h) => block === un
 // The block an agent's first bond landed in, as the registry scan reports it: its registration block unless the world
 // says otherwise, and null for one that never bonded.
 const bondedBlockOf = (a) => (a?.bondedBlock === undefined ? (a?.registeredBlock ?? 1) : a.bondedBlock);
+// An agent as the registry scan holds it: from its first bond's block, and not at all before one (ADR 0013).
+function heldAgent(didHash) {
+  const a = world().agents[didHash];
+  const bondedBlock = bondedBlockOf(a);
+  if (!Number.isInteger(bondedBlock)) return null;
+  return {
+    didHash, agentAddress: a?.agentAddress ?? null, blockNumber: bondedBlock, operator: a?.operator ?? null,
+    operators: a?.operators, bondedBlock,
+  };
+}
 // An 8004 agent's owner and `sigvara` value at `block`, from world.linkHistory.
 function linkAt(agentId, block) {
   const history = world().linkHistory?.[String(agentId)];
@@ -245,30 +255,19 @@ const chain = {
     }
     return changed ? { ...agent, operator: changed.operator } : agent;
   },
+  // The agents that have bonded, each from its first bond, as chain.js's registry scan holds them (ADR 0013).
   getRegisteredAgents: async () => {
     const w = world();
     if (!w.registered) throw new Error('stub: epochs are off in end-to-end tests');
-    return [...w.registered, ...(moved ? w.registeredLater ?? [] : [])].map((didHash) => ({
-      didHash, agentAddress: w.agents[didHash]?.agentAddress ?? null, blockNumber: w.agents[didHash]?.registeredBlock ?? 1,
-      operator: w.agents[didHash]?.operator ?? null, operators: w.agents[didHash]?.operators,
-      bondedBlock: bondedBlockOf(w.agents[didHash]),
-    }));
+    return [...w.registered, ...(moved ? w.registeredLater ?? [] : [])].map(heldAgent).filter(Boolean);
   },
-  knownAgent: (didHash) => {
-    const w = world();
-    if (!w.registered?.includes(didHash)) return null;
-    const a = w.agents[didHash];
-    return {
-      didHash, agentAddress: a?.agentAddress ?? null, blockNumber: a?.registeredBlock ?? 1, operator: a?.operator ?? null,
-      operators: a?.operators, bondedBlock: bondedBlockOf(a),
-    };
-  },
+  knownAgent: (didHash) => (world().registered?.includes(didHash) ? heldAgent(didHash) : null),
   hasBonded: (agent) => Number.isInteger(agent?.bondedBlock),
-  agentCounts: () => {
-    const w = world();
-    const registered = w.registered ?? [];
-    return { registered: registered.length, bonded: registered.filter((d) => Number.isInteger(bondedBlockOf(w.agents[d]))).length };
+  bondedBy: (didHash, block) => {
+    const agent = world().registered?.includes(didHash) ? heldAgent(didHash) : null;
+    return !!agent && agent.bondedBlock <= block;
   },
+  agentCounts: () => ({ bonded: (world().registered ?? []).filter((d) => heldAgent(d)).length }),
   bondsRead: () => world().bondsReadTo ?? world().registryScannedTo ?? world().head + moved,
   // A block's time where world.blockTimes names it, else 0, so that a default bond comes before every payment.
   blockMs: async (n) => (world().blockTimes?.[n] ?? 0) * 1000,
