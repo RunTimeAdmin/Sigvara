@@ -4,7 +4,9 @@ pragma solidity ^0.8.24;
 import "forge-std/Test.sol";
 import {TimelockController} from "@openzeppelin/contracts/governance/TimelockController.sol";
 import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol";
+import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 import "../src/SigvaraStaking.sol";
+import {SVRToken} from "../src/SVRToken.sol";
 // Named, because the script declares its own file-level ISafe and IAccessControl, which would clash with these.
 import {SplitAuthority} from "../script/SplitAuthority.s.sol";
 
@@ -80,11 +82,10 @@ contract RiggedSingleton {
  *
  * That last one is the reason this is a fork test rather than a unit test. A slash in
  * its challenge window reaches across three contracts, and a migration that stranded it
- * would not show up anywhere else. The test was written for the drill filed on 20 September
- * 2026, which settled on 3 October without the migration having run. It is tied to that one
- * proposal (DRILL_DID and DRILL_DEADLINE), now Executed, so on today's chain it finds no
- * Pending proposal and returns early. To exercise the case again, point those two constants
- * at a slash that is in flight.
+ * would not show up anywhere else. The test registers and bonds an agent of its own on the
+ * fork and files the slash itself, so it does not depend on a slash being in flight on the
+ * live chain. It first relied on the drill filed on 20 September 2026, and returned early
+ * once that one was executed on 3 October.
  *
  *   forge test --match-path test/SplitAuthorityFork.t.sol \
  *     --fork-url https://rpc.testnet.arc.io -vv
@@ -125,10 +126,6 @@ contract SplitAuthorityForkTest is Test {
     bytes32 constant STAKING_CORE_ROLE = keccak256("STAKING_CORE_ROLE");
 
     bytes32 constant IMPL_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
-
-    /// The slash filed on 20 September 2026 and executed on 3 October 2026.
-    bytes32 constant DRILL_DID = 0x59d75ab4a3af114de90c4f6640f4dc47cee83d0895f3f8c4eb9b012dc5f6e153;
-    uint256 constant DRILL_DEADLINE = 1790537284; // 2026-09-27T19:28:04Z
 
     uint256 constant MIN_DELAY = 48 hours;
 
@@ -304,39 +301,43 @@ contract SplitAuthorityForkTest is Test {
     }
 
     /**
-     * Written while the slash drill was mid-window on the live chain. Settlement moves the
-     * agent to Slashed in the identity registry and zeroes its reputation, both through
-     * roles the migration does not touch, but that is an argument rather than evidence.
-     * While the proposal is Pending this warps past the real deadline and settles it. The
-     * drill was executed on 3 October 2026, so on today's chain the test skips itself.
+     * A slash filed before the migration settles after it. Settlement moves the agent to Slashed
+     * in the identity registry and zeroes its reputation, both through roles the migration does
+     * not touch, but that is an argument rather than evidence. So this registers and bonds an agent
+     * of its own, files a slash on it as the live committee, runs the migration while the slash is
+     * in its challenge window, and settles it once the window has closed, as anyone may.
      */
-    function test_afterSplit_theSlashDrillStillSettles() public onlyArcFork {
+    function test_afterSplit_aSlashInFlightStillSettles() public onlyArcFork {
+        bytes32 did = _registerAndBond();
+        uint256 staked = IStakingView(STAKING).getStake(did);
+        assertGt(staked, 0, "nothing staked to slash");
+        address victim = makeAddr("victim");
+        vm.prank(COMMITTEE_KEY);
+        SigvaraStaking(STAKING).initiateSlash(did, victim, bytes("a slash in flight across the migration"));
+        (,,,, uint8 state,, uint256 deadline,) = IStakingView(STAKING).slashProposals(did);
+        assertEq(state, 1, "not Pending");
+        assertEq(uint8(SigvaraIdentity(IDENTITY).getIdentity(did).status), uint8(SigvaraIdentity.AgentStatus.Suspended), "not suspended");
+
         _migrate();
 
-        (,, address victim,, uint8 state,,,) = IStakingView(STAKING).slashProposals(DRILL_DID);
-        if (state != 1) {
-            emit log("SKIP: the drill proposal is no longer Pending on chain");
-            return;
-        }
-
-        uint256 staked = IStakingView(STAKING).getStake(DRILL_DID);
-        assertGt(staked, 0, "nothing staked to slash");
-        uint256 victimBefore = IStakingView(STAKING).claimable(victim);
         uint256 reporterBefore = IStakingView(STAKING).claimable(COMMITTEE_KEY);
         uint256 burnedBefore = IERC20(SVR).balanceOf(address(0xdead));
-
-        vm.warp(DRILL_DEADLINE + 1);
+        vm.warp(deadline + 1);
         vm.prank(address(0xD00D)); // executeSlash is permissionless, by design
-        IStakingView(STAKING).executeSlash(DRILL_DID);
+        IStakingView(STAKING).executeSlash(did);
 
-        (,,,, uint8 stateAfter,,,) = IStakingView(STAKING).slashProposals(DRILL_DID);
+        (,,,, uint8 stateAfter,,,) = IStakingView(STAKING).slashProposals(did);
         assertEq(stateAfter, 2, "proposal did not reach Executed");
-        assertEq(IStakingView(STAKING).getStake(DRILL_DID), 0, "stake not swept");
+        assertEq(IStakingView(STAKING).getStake(did), 0, "stake not swept");
 
-        // 75 burn / 25 victim / nothing to the reporter (ADR 0007), on the real 1,000 SVR bond.
+        // 75 burn / 25 victim / nothing to the reporter (ADR 0007).
         assertEq(IERC20(SVR).balanceOf(address(0xdead)) - burnedBefore, staked - staked / 4, "burn");
-        assertEq(IStakingView(STAKING).claimable(victim) - victimBefore, staked / 4, "victim share");
+        assertEq(IStakingView(STAKING).claimable(victim), staked / 4, "victim share");
         assertEq(IStakingView(STAKING).claimable(COMMITTEE_KEY), reporterBefore, "reporter credited");
+
+        // And through the roles the migration leaves alone: the identity registry and reputation.
+        assertEq(uint8(SigvaraIdentity(IDENTITY).getIdentity(did).status), uint8(SigvaraIdentity.AgentStatus.Slashed), "not Slashed");
+        assertEq(IReputationView(REPUTATION).getTotalScore(did), 0, "reputation not zeroed");
     }
 
     // -------------------------------------------------------------------------
@@ -549,6 +550,25 @@ contract SplitAuthorityForkTest is Test {
     // The migration itself, in the order the script performs it
     // -------------------------------------------------------------------------
 
+    /// An agent of the test's own on the live registries, bonded at the minimum with SVR from the
+    /// testnet token's faucet, as test/SlashDrillAdversarialFork.t.sol makes its drill agents.
+    function _registerAndBond() internal returns (bytes32 did) {
+        address operator = makeAddr("split operator");
+        (address agent, uint256 key) = makeAddrAndKey("split agent");
+        bytes32 pubKey = keccak256("ed25519 placeholder for the split agent");
+        uint256 bond = SigvaraStaking(STAKING).minimumStake();
+
+        vm.startPrank(operator);
+        SVRToken(SVR).faucet(bond);
+        IERC20(SVR).approve(STAKING, bond);
+        bytes32 digest = SigvaraIdentity(IDENTITY).registrationDigest(agent, operator, pubKey);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, MessageHashUtils.toEthSignedMessageHash(digest));
+        did = SigvaraIdentity(IDENTITY).registerAgent(agent, pubKey, abi.encodePacked(r, s, v));
+        SigvaraStaking(STAKING).depositStake(did, bond);
+        vm.stopPrank();
+        assertEq(uint8(SigvaraIdentity(IDENTITY).getIdentity(did).status), uint8(SigvaraIdentity.AgentStatus.Active), "not bonded");
+    }
+
     function _migrate() internal {
         // Phase 3: the deployer grants admin to the Safe and upgrader to the timelock.
         for (uint256 i = 0; i < targets.length; i++) {
@@ -653,6 +673,10 @@ interface IModuleList {
 
 interface IUUPS {
     function upgradeToAndCall(address newImplementation, bytes calldata data) external payable;
+}
+
+interface IReputationView {
+    function getTotalScore(bytes32) external view returns (uint8);
 }
 
 interface IStakingView {
