@@ -29,7 +29,7 @@ interface IERC8004Identity {
  *      https://sigvara.xyz/.well-known/agent-registration.json serves it.
  *
  * Rehearsal on a fork, with no key at all:
- *   anvil --fork-url https://rpc.testnet.arc.network --auto-impersonate --port 8546
+ *   anvil --fork-url https://rpc.testnet.arc.io --auto-impersonate --port 8546
  *   forge script script/RegisterErc8004.s.sol --rpc-url http://127.0.0.1:8546 --broadcast \
  *     --unlocked --sender <owner address>
  *
