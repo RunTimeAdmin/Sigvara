@@ -315,6 +315,7 @@ function createValidationPass({ cfg, chain, scanner, reads, signer, state, log =
       log(`[validation] ${cfg.mode === 'live' ? 'answering blocked' : 'live mode would be blocked'}: ${gates.join('; ')}`);
     }
     const run = shadowRun ? RUN.SHADOW : gates.length ? RUN.BLOCKED : RUN.LIVE;
+    out.run = run;
     const sending = run === RUN.LIVE;
     // A blocked live run writes no answer of its own, so it loses nothing it owes.
     const recording = run !== RUN.BLOCKED;

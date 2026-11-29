@@ -526,6 +526,11 @@ below are done is `the registration's agentWallet is 0x18CB...4811, not the publ
   a window at a time, paced like the link scan, and keeps the windows it has read when a run fails,
   so each run goes on from where the last stopped.
 
+**Alerts.** With `WEBHOOK_URL` set, the channel the watcher and the slash keepers use, the publisher
+raises an alert once six runs in a row have had a problem: the feedback or validation pass failing,
+or, in live mode, posting or answering blocked by a gate. It raises it again each day while that goes
+on, and the run that ends it says so. Without `WEBHOOK_URL`, the alerts are in its log only.
+
 An agent that unlinks has its score revoked on the 8004 agent it was posted to, and after a slash
 that 8004 agent is set to 0 whatever the link says by then.
 
@@ -645,15 +650,16 @@ included.
 **Where it stands**, on Arc testnet as of 29 November 2026:
 - `SigvaraValidator` is `0x66A2F051C32CD897082840fe3bae59Df3833c263`, deployed in block 74,645,550 and verified on
   the explorer. Its bytecode matches a build of this repository (`node scripts/check-bytecode.mjs`).
-- Steps 1 to 3 are done, with `VALIDATE_FROM_BLOCK=74645550`.
+- Steps 1 to 4 are done, with `VALIDATE_FROM_BLOCK=74645550`. Sigvara's registration names the contract:
+  `getMetadata(897764, "sigvaraValidator")` returns its address, set in block 74,653,285.
 - Step 5: agent 897766's owner opened request
   `0x164f36a21fc183017ff155632a58a69266e80a1eeeaecec808d99ac6366564da` in block 74,648,938, and the shadow log
   showed `answer agent 897766 ← 51`. The first live answer went out in block 74,650,695, in transaction
   `0x88eafd2e2fc76e1c54032026ae9e377f4c520e8b064f2c5b937c59299c2c6e8f`. `getSummary` returns a count of 1 and 51,
   the agent's spendable score, `getValidationStatus` returns 51 with the tag `sigvara`, and the keccak of the
   response file equals its `responseHash`.
-- Still to come: step 4, the new answer after a score change, and step 6. Until then, `VALIDATE_ALLOW_AGENT_IDS`
-  stays 897766.
+- Still to come: the new answer after a score change, and step 6. Until then, `VALIDATE_ALLOW_AGENT_IDS` stays
+  897766.
 
 **When it stops answering**, the log says why:
 - `answering blocked: ...` is a failed gate: one of the feedback gates above, or
@@ -794,7 +800,7 @@ nothing. If its transaction was already in flight, it reverts, and all that cost
   notices when both are down.
 - **From each keeper, by webhook.** `WEBHOOK_URL`, as the watcher uses, hears about every execution,
   a slash that is refused, a send that did not go out or did not confirm, a dispute, a lapse, low gas, half an hour stuck behind
-  its own pending transaction, and six failed runs in a row (then the run that ends them).
+  its own pending transaction, and six failed runs in a row, again each day they go on (then the run that ends them).
 - **On the host.** `docker ps` shows the container unhealthy when no run has finished
   for an hour.
 

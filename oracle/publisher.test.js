@@ -120,6 +120,7 @@ test('shadow mode: says what would stop live mode', async () => {
   const { publisher } = setup({ agentWallet: DEPLOYER });
   const r = await publisher.runOnce();
   assert.match(r.blocked.join(), /agentWallet is 0x18CB.*not the publisher/);
+  assert.equal(r.run, 'shadow', 'said, but not a blocked run, which cycle would report');
 });
 
 test('shadow mode: follows the daily limit and the unchanged rule live mode would', async () => {
@@ -152,11 +153,13 @@ test('live mode: nothing is sent while a gate fails, and the agent waits for it'
   const r = await publisher.runOnce();
   assert.deepEqual(w.sends, []);
   assert.ok(r.blocked.length);
+  assert.equal(r.run, 'blocked', 'which cycle reports as a problem');
   assert.ok(state().pending[did(1)], 'still pending');
 
   w.agentWallet = PUBLISHER;
   const r2 = await publisher.runOnce();
   assert.deepEqual(r2.blocked, []);
+  assert.equal(r2.run, 'live');
   assert.deepEqual(kinds(w), ['post']);
   assert.equal(w.sends[0].args[1], 47);
   assert.deepEqual([w.sends[0].args[3], w.sends[0].args[4]], ['sigvara', 'score']);
@@ -943,4 +946,83 @@ test('stateSlots: the feedback cycle, the link scan and the validation pass each
   file = { linkScanState: { cursor: 3 }, posted: {} };
   assert.deepEqual(slots.feedback.get(), { posted: {} });
   assert.equal(slots.validation.get(), null);
+});
+
+const { cycle, runAlerts, webhookNotifier } = require('./publisher');
+
+test("cycle reports a pass that failed, or a live one a gate blocked, and not a shadow run's gates", async () => {
+  const quiet = { log: () => {}, warn: () => {} };
+  const ok = { planned: [], sent: [], skipped: [], blocked: [], run: 'live' };
+  const pass = (r) => ({ runOnce: async () => r });
+  const fails = (message) => ({ runOnce: async () => { throw new Error(message); } });
+  const problems = async (publisher, validation) => (await cycle({ publisher, validation, maxTxsPerRun: 20, ...quiet })).problems;
+
+  assert.deepEqual(await problems(pass(ok), pass(ok)), []);
+  assert.deepEqual(await problems(pass({ ...ok, run: 'shadow', blocked: ['the balance is below the floor'] }), null), []);
+  assert.deepEqual(await problems(fails('getaddrinfo ENOTFOUND rpc.example'), pass(ok)), ['feedback run failed: getaddrinfo ENOTFOUND rpc.example']);
+  assert.deepEqual(await problems(pass({ ...ok, run: 'blocked', blocked: ['the signer does not answer'] }), pass(ok)), ['posting blocked: the signer does not answer']);
+  assert.deepEqual(await problems(pass(ok), fails('rate limit exceeded')), ['validation run failed: rate limit exceeded']);
+  assert.deepEqual(
+    await problems(pass(ok), pass({ ...ok, run: 'blocked', blocked: ["SigvaraValidator's owner is 0x01, not the publisher"] })),
+    ["answering blocked: SigvaraValidator's owner is 0x01, not the publisher"],
+  );
+});
+
+test('runAlerts: the sixth failed run in a row is reported, again a day later while it goes on, and the good run after says so', async () => {
+  const HOUR = 3_600_000;
+  let now = 0;
+  const sent = [];
+  const alerts = runAlerts({ notify: async (level, title, lines) => { sent.push({ level, title, lines }); }, now: () => now });
+  const problems = ['feedback run failed: getaddrinfo ENOTFOUND rpc.example'];
+  for (let i = 1; i <= 5; i++) await alerts(problems);
+  assert.deepEqual(sent, []);
+  await alerts(problems);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].level, 'alert');
+  assert.match(sent[0].title, /failed 6 runs in a row/);
+  assert.deepEqual(sent[0].lines, problems, 'it says what went wrong');
+  now = 23 * HOUR;
+  await alerts(problems);
+  assert.equal(sent.length, 1, 'not again within the day');
+  now = 24 * HOUR;
+  await alerts(problems);
+  assert.equal(sent.length, 2, 'again a day after the last');
+  assert.match(sent[1].title, /failed 8 runs in a row/);
+  await alerts([]);
+  await alerts([]);
+  assert.deepEqual(sent.map((s) => s.level), ['alert', 'alert', 'ok']);
+  assert.match(sent[2].title, /running again/);
+});
+
+test('runAlerts: problems that stop short of six runs in a row stay quiet', async () => {
+  const sent = [];
+  const alerts = runAlerts({ notify: async (...args) => { sent.push(args); }, now: () => 0 });
+  for (const problems of [['x'], ['x'], ['x'], ['x'], ['x'], [], ['x']]) await alerts(problems);
+  assert.deepEqual(sent, []);
+});
+
+test('webhookNotifier posts to the webhook with every URL taken out of what it says', async () => {
+  const cfg = {
+    rpcUrl: 'https://rpc.example/v2/SECRETKEY', externalRpc: 'https://rpc.example/v2/SECRETKEY',
+    signerUrl: 'http://signer-tunnel:28600', webhookUrl: 'https://discord.com/api/webhooks/1/TOKEN', webhookChatId: '',
+  };
+  const posts = [];
+  const notify = webhookNotifier(cfg, async (url, init) => { posts.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 204 }; });
+  const error = console.error;
+  console.error = () => {};
+  try {
+    await notify('alert', 'The ERC-8004 publisher has failed 6 runs in a row', [
+      'feedback run failed: server response 500 (request={ }, info={ "requestUrl": "https://rpc.example/v2/SECRETKEY" })',
+    ]);
+  } finally {
+    console.error = error;
+  }
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, cfg.webhookUrl);
+  const { content } = posts[0].body;
+  assert.match(content, /ALERT: The ERC-8004 publisher has failed 6 runs in a row/);
+  assert.match(content, /server response 500/, 'it still says what happened');
+  assert.equal(content.includes('SECRETKEY'), false);
+  assert.equal(content.includes('rpc.example'), false);
+  assert.deepEqual(posts[0].body.allowed_mentions, { parse: [] }, 'no mention in an alert can ping the channel');
 });

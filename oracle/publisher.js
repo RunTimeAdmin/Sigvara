@@ -35,6 +35,9 @@ const validationPass = require('./validation');
 const { createLinkScanner } = require('./link-scan');
 const signerAuth = require('./signer-auth');
 const { rpcProvider } = require('./rpc-provider');
+const { webhookPayload, trackPollOutcome } = require('./watcher-policy');
+const { redact } = require('./event-index');
+const { wordsOf } = require('./log-spans');
 
 const REPUTATION_EVENTS = [
   'event ReputationUpdated(bytes32 indexed didHash, uint8 totalScore, uint256 timestamp, bytes32 evidenceRoot)',
@@ -56,6 +59,11 @@ const ZERO = /^0x0{40}$/i;
 // What a run does: works out and records what live mode would post (shadow), posts it (live), or,
 // in live mode with a gate failing, reads and records nothing so it loses nothing it owes (blocked).
 const RUN = Object.freeze({ SHADOW: 'shadow', LIVE: 'live', BLOCKED: 'blocked' });
+// Runs in a row that fail, or that a gate blocks in live mode, before a person hears about it, as
+// for the slash keepers: one failed read is routine. Six runs are half an hour at POLL_SECONDS=300.
+const FAILED_RUNS_ALERT = 6;
+// Said again while it goes on, so one alert missed is not one forgotten.
+const ALERT_AGAIN_MS = 24 * 3600 * 1000;
 
 /**
  * The publisher's cycle, over injected reads and an injected sender so it can be tested without a
@@ -166,6 +174,7 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, log = cons
       log(`[publisher] ${cfg.mode === 'live' ? 'posting blocked' : 'live mode would be blocked'}: ${gates.join('; ')}`);
     }
     const run = cfg.mode === 'shadow' ? RUN.SHADOW : gates.length ? RUN.BLOCKED : RUN.LIVE;
+    out.run = run;
     // In shadow mode, what live mode would have posted is kept apart from what was really posted,
     // so the shadow log follows the same daily limit and unchanged rule live mode would. A live run
     // that is blocked reads the real records and writes none, so it loses no pending update.
@@ -499,6 +508,9 @@ function readConfig(env = process.env) {
     // The block SigvaraValidator was deployed in: no request can name it before then.
     validateFromBlock: validator ? Number(need('VALIDATE_FROM_BLOCK')) : null,
     validateAllowAgentIds: validateAllow.length ? new Set(validateAllow) : null,
+    // Where runAlerts reports, as for the watcher and the slash keepers. Unset, alerts are only logged.
+    webhookUrl: String(env.WEBHOOK_URL ?? '').trim(),
+    webhookChatId: String(env.WEBHOOK_CHAT_ID ?? '').trim(),
   };
 }
 
@@ -543,15 +555,19 @@ function summary(r) {
  * nonce at a time), at the block the feedback pass read at, whose links its scan covers, and with
  * what is left of the cycle's transaction cap. A failure in one pass is logged, and the other still
  * runs: without the feedback run's block, the validation pass reads its own, and answers nothing
- * until the scan has covered it.
+ * until the scan has covered it. `problems` says what went wrong, for runAlerts: a pass that
+ * failed, or a live one that a gate blocked.
  */
 async function cycle({ publisher, validation = null, maxTxsPerRun, log = console.log, warn = console.error }) {
+  const problems = [];
   let fed = null;
   try {
     fed = await publisher.runOnce();
     log(`[publisher] run: ${summary(fed)}`);
+    if (fed.run === RUN.BLOCKED) problems.push(`posting blocked: ${fed.blocked.join('; ')}`);
   } catch (err) {
     warn(`[publisher] run failed: ${err.message}`);
+    problems.push(`feedback run failed: ${wordsOf(err)}`);
   }
   let answered = null;
   if (validation) {
@@ -560,11 +576,56 @@ async function cycle({ publisher, validation = null, maxTxsPerRun, log = console
         linked: fed?.linked ?? [], readAt: fed?.readAt ?? null, maxTxs: Math.max(0, maxTxsPerRun - (fed?.txs ?? 0)),
       });
       log(`[validation] run: ${summary(answered)}`);
+      if (answered.run === RUN.BLOCKED) problems.push(`answering blocked: ${answered.blocked.join('; ')}`);
     } catch (err) {
       warn(`[validation] run failed: ${err.message}`);
+      problems.push(`validation run failed: ${wordsOf(err)}`);
     }
   }
-  return { fed, answered };
+  return { fed, answered, problems };
+}
+
+/**
+ * Tells a person when the publisher keeps failing, as the slash keepers do: once FAILED_RUNS_ALERT
+ * cycles in a row have had a problem (cycle's `problems`), again each day that goes on, and once
+ * when a cycle gets through. Returns a function to call with each cycle's problems.
+ */
+function runAlerts({ notify, now = Date.now }) {
+  let health = { failures: 0, alerted: false };
+  return async (problems) => {
+    const next = trackPollOutcome(health, problems.length === 0, FAILED_RUNS_ALERT, { nowMs: now(), everyMs: ALERT_AGAIN_MS });
+    health = next.state;
+    if (next.action === 'alert') {
+      await notify('alert', `The ERC-8004 publisher has failed ${health.failures} runs in a row`, problems);
+    } else if (next.action === 'recovered') {
+      await notify('ok', 'The ERC-8004 publisher is running again', ['A run finished after the failures reported earlier.']);
+    }
+  };
+}
+
+/**
+ * Sends an alert to WEBHOOK_URL, the channel the watcher and the slash keepers use (watcher-policy.js
+ * webhookPayload), and logs it either way. An ethers error's words can hold a whole RPC URL, and a
+ * provider's URL can carry its key: the webhook is somebody else's channel, so every URL is taken out.
+ */
+function webhookNotifier(cfg, post = fetch) {
+  const said = (words) => redact(words, [cfg.rpcUrl, cfg.externalRpc, cfg.signerUrl, cfg.webhookUrl]).slice(0, 300);
+  return async (level, title, lines) => {
+    const clean = lines.map(said);
+    const text = [`[publisher] ${level.toUpperCase()}: ${title}`, ...clean.map((l) => `  ${l}`)].join('\n');
+    (level === 'ok' ? console.log : console.error)(text);
+    if (!cfg.webhookUrl) return;
+    try {
+      const payload = webhookPayload(cfg.webhookUrl, { level, title, lines: clean, at: new Date().toISOString(), checker: 'ERC-8004 publisher' }, cfg.webhookChatId);
+      const res = await post(cfg.webhookUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(20_000), redirect: 'error',
+      });
+      if (!res.ok) console.error(`[publisher] webhook rejected the alert: ${res.status}`);
+    } catch (err) {
+      console.error(`[publisher] webhook delivery failed: ${said(wordsOf(err))}`);
+    }
+  };
 }
 
 async function main() {
@@ -641,7 +702,7 @@ async function main() {
     : null;
 
   const publisher = createPublisher({ cfg: { ...cfg, chainId }, chain, scanner, reads, signer, state: slots.feedback });
-  console.log(`[publisher] ${cfg.mode} mode, as ${cfg.publisher}, every ${cfg.pollSeconds}s, Sigvara's ERC-8004 agent ${cfg.sigvaraAgentId}`);
+  console.log(`[publisher] ${cfg.mode} mode, as ${cfg.publisher}, every ${cfg.pollSeconds}s, Sigvara's ERC-8004 agent ${cfg.sigvaraAgentId}, alerts ${cfg.webhookUrl ? 'to the webhook' : 'in this log only (no WEBHOOK_URL)'}`);
 
   // Validation answers (ADR 0014), when a validator is configured: the same process, key and scanner.
   // Set up at the first cycle that can read the validator's wiring. One wired to other contracts than
@@ -684,12 +745,14 @@ async function main() {
     return validation;
   };
 
+  const alerts = runAlerts({ notify: webhookNotifier(cfg) });
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
-      await cycle({ publisher, validation: await validationNow(), maxTxsPerRun: cfg.maxTxsPerRun });
+      const { problems } = await cycle({ publisher, validation: await validationNow(), maxTxsPerRun: cfg.maxTxsPerRun });
+      await alerts(problems);
     } finally {
       running = false;
     }
@@ -700,4 +763,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { createPublisher, remoteSigner, readConfig, fileState, stateSlots, cycle };
+module.exports = { createPublisher, remoteSigner, readConfig, fileState, stateSlots, cycle, runAlerts, webhookNotifier };

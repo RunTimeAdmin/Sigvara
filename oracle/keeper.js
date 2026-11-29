@@ -111,8 +111,9 @@ function decide(didHash, proposal, nowSec, cfg) {
  *   sender  send(didHash) -> tx hash; rejects on a failed or unconfirmed transaction. Live mode only.
  *   state   get(), set(s), persist()
  *   notify  (level, title, lines) -> delivered to a person; failure is its own problem
+ *   wallNow () -> this host's clock in ms, which says when failed runs are reported again
  */
-function createKeeper({ cfg, reads, sender, state, notify = async () => {}, log = console.log, pause = () => new Promise((r) => setTimeout(r, SCAN_PACE_MS)) }) {
+function createKeeper({ cfg, reads, sender, state, notify = async () => {}, log = console.log, pause = () => new Promise((r) => setTimeout(r, SCAN_PACE_MS)), wallNow = Date.now }) {
   // Failed runs in a row, and whether a person has been told (trackPollOutcome).
   let runHealth = { failures: 0, alerted: false };
   const load =() => ({ scanBlock: cfg.fromBlock, open: {}, alerted: {}, executed: {}, ...(state.get() ?? {}) });
@@ -271,9 +272,10 @@ function createKeeper({ cfg, reads, sender, state, notify = async () => {}, log 
   }
 
   // A run that keeps failing is the one thing the loop has to report for itself, and the run that
-  // ends it says so.
+  // ends it says so. Reported again each day it goes on: on this host's clock, since a run that
+  // fails may have read no block.
   async function runFailed(err) {
-    const next = trackPollOutcome(runHealth, false, FAILED_RUNS_ALERT);
+    const next = trackPollOutcome(runHealth, false, FAILED_RUNS_ALERT, { nowMs: wallNow(), everyMs: ALERT_AGAIN_SECONDS * 1000 });
     runHealth = next.state;
     if (next.action === 'alert') {
       await notify('alert', `The slash keeper has failed ${runHealth.failures} runs in a row`, [said(err, cfg).slice(0, 300)]);
