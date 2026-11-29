@@ -102,3 +102,25 @@ test('of the logs one 8004 agent emits in one block only the last is checked, so
   assert.deepEqual(state.claims, { [did(1)]: [{ agentId: '7', block: 100, logIndex: 50 }] });
   assert.deepEqual(state.cursor, { block: 121, logIndex: 0 });
 });
+
+test('didsClaimedBy and claimants answer from the kept claims, with no read', () => {
+  let state = {
+    cursor: { block: 200, logIndex: 0 },
+    claims: {
+      [did(1)]: [{ agentId: '7', block: 100, logIndex: 0 }, { agentId: '9', block: 150, logIndex: 0 }],
+      [did(2)]: [{ agentId: '7', block: 120, logIndex: 0 }],
+    },
+  };
+  const noRead = () => { throw new Error('read'); };
+  const scanner = createLinkScanner({
+    chain: { readWithBackoff: noRead, isTransientReadError: () => false, getAgentInfo: noRead },
+    external: { latestBlock: noRead, readLinkLogs: noRead, ownerAt: noRead, claimHolds: noRead },
+    fromBlock: 90, chunkSize: 1000,
+    getState: () => state, setState: (s) => { state = s; }, persist: () => {},
+  });
+  assert.deepEqual(scanner.didsClaimedBy(7n).sort(), [did(1), did(2)]);
+  assert.deepEqual(scanner.didsClaimedBy('0009'), [did(1)]);
+  assert.deepEqual(scanner.didsClaimedBy('8'), []);
+  assert.deepEqual(scanner.claimants(did(1)), ['9', '7'], 'newest claim first');
+  assert.deepEqual(scanner.claimants(did(3)), []);
+});

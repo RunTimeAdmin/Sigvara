@@ -663,7 +663,7 @@ test('a balance that falls below the floor mid-run stops it', async () => {
 
 const http = require('http');
 const { ethers } = require('ethers');
-const { remoteSigner, readConfig } = require('./publisher');
+const { remoteSigner, readConfig, stateSlots } = require('./publisher');
 
 const REGISTRY = '0x8004B663056A597Dffe9eCcC1965A193B7388713';
 const SECRET = 'ab'.repeat(32);
@@ -854,4 +854,47 @@ test('readConfig: shadow mode needs no key, signer or publisher address; live mo
   assert.equal(liveCfg.signerSecret, SECRET);
   assert.throws(() => readConfig({ ...base, PUBLISH_MODE: 'loud' }), /shadow or live/);
   assert.throws(() => readConfig({ ...base, EXTERNAL_LINK_FROM_BLOCK: '' }), /EXTERNAL_LINK_FROM_BLOCK is required/);
+});
+
+test('readConfig: validation answers are off without SIGVARA_VALIDATOR_ADDRESS, shadow by default, and live needs the signer whatever PUBLISH_MODE is', () => {
+  const VALIDATOR = '0x5157000000000000000000000000000000000002';
+  const base = {
+    RPC_URL: 'https://rpc.example', IDENTITY_ADDRESS: '0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd',
+    REPUTATION_ADDRESS: '0x6603C96275e85F724Cdf74666b399365e4cA29ed', EXTERNAL_IDENTITY_ADDRESS: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
+    EXTERNAL_REPUTATION_ADDRESS: REGISTRY, EXTERNAL_LINK_FROM_BLOCK: '70565000', PUBLISH_FROM_BLOCK: '70567000', SIGVARA_ERC8004_AGENT_ID: '897764',
+  };
+  assert.equal(readConfig(base).validator, null);
+  assert.equal(readConfig({ ...base, VALIDATE_MODE: 'live' }).signerUrl, '', 'VALIDATE_MODE alone changes nothing');
+  assert.throws(() => readConfig({ ...base, SIGVARA_VALIDATOR_ADDRESS: VALIDATOR }), /VALIDATE_FROM_BLOCK is required/);
+  const on = readConfig({ ...base, SIGVARA_VALIDATOR_ADDRESS: VALIDATOR, VALIDATE_FROM_BLOCK: '74600000' });
+  assert.deepEqual([on.validator, on.validateMode, on.validateFromBlock, on.validateAllowAgentIds, on.signerUrl], [VALIDATOR, 'shadow', 74600000, null, '']);
+  const answering = { ...base, SIGVARA_VALIDATOR_ADDRESS: VALIDATOR, VALIDATE_FROM_BLOCK: '74600000', VALIDATE_MODE: 'live' };
+  assert.throws(() => readConfig({ ...answering, VALIDATE_MODE: 'loud' }), /VALIDATE_MODE is "loud"; it is shadow or live/);
+  assert.throws(() => readConfig(answering), /PUBLISHER_ADDRESS is required/);
+  const live = readConfig({
+    ...answering, PUBLISHER_ADDRESS: PUBLISHER, PUBLISH_SIGNER_URL: 'https://signer.internal', PUBLISH_SIGNER_SECRET: SECRET,
+    PUBLISH_MAX_FEE_GWEI: '50', VALIDATE_ALLOW_AGENT_IDS: ' 897766 ',
+  });
+  assert.equal(live.mode, 'shadow', 'feedback keeps its own mode');
+  assert.equal(live.validateMode, 'live');
+  assert.equal(live.signerUrl, 'https://signer.internal');
+  assert.deepEqual([...live.validateAllowAgentIds], ['897766']);
+});
+
+test('stateSlots: the feedback cycle, the link scan and the validation pass each keep to their own part of the file', () => {
+  let file = { linkScanState: { cursor: 1 }, validationState: { requests: { 7: '0xab' } }, posted: { 7: { day: 1 } } };
+  const store = { get: () => file, set: (s) => { file = s; }, persist: () => {} };
+  const slots = stateSlots(store);
+  assert.deepEqual(slots.feedback.get(), { posted: { 7: { day: 1 } } });
+  // The feedback cycle saves the copy it read at the start of its run: the other parts stay as they are now.
+  slots.feedback.set({ posted: { 8: { day: 2 } } });
+  assert.deepEqual(file, { posted: { 8: { day: 2 } }, linkScanState: { cursor: 1 }, validationState: { requests: { 7: '0xab' } } });
+  slots.validation.set({ requests: {} });
+  slots.linkScan.set({ cursor: 2 });
+  assert.deepEqual(file, { posted: { 8: { day: 2 } }, linkScanState: { cursor: 2 }, validationState: { requests: {} } });
+  assert.deepEqual(slots.validation.get(), { requests: {} });
+  // A file written before the validation pass existed reads as it did.
+  file = { linkScanState: { cursor: 3 }, posted: {} };
+  assert.deepEqual(slots.feedback.get(), { posted: {} });
+  assert.equal(slots.validation.get(), null);
 });

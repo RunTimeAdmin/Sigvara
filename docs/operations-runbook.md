@@ -581,6 +581,93 @@ fi
   `0x7039099ea6952df5aeab9feac4383dd134e0e8e3316ae36a16cdefe1cee5268d` (block 70637324). Read back: `getLastIndex`
   is 2, `readFeedback` index 1 is 3 and revoked, index 2 is 4 and live, and `getSummary` returns a count of 1 and 4.
 
+### Validation answers (ADR 0014)
+
+With `SIGVARA_VALIDATOR_ADDRESS` set, the same publisher process also answers ERC-8004 validation
+requests through `SigvaraValidator` ([ADR 0014](adr/0014-answer-erc8004-validation-requests.md)),
+after each feedback run, at the block that run read at, and with the same key, so the two never race
+for a nonce. `oracle/validation.js` answers the first request each ERC-8004 agent opens naming the
+validator (never one with a hash of zero, which the contract refuses), with the spendable score of the
+Sigvara agent that the oracle's link rules give that agent. The contract refuses any answer that is not
+the score `SigvaraReputation` holds in the block it lands in. An agent is answered at most once a day,
+per ERC-8004 agent and per Sigvara agent; an unchanged answer goes again after 7 days, and a slash's
+zero at once. An answer whose link ends, or whose score moves to a newer ERC-8004 agent of the same
+operator, is retired, but never after a slash.
+
+What it reads grows with the ERC-8004 agents operators have claimed, never with the requests anyone
+opens. An agent claimed for the first time has its requests looked up in the registry's own list of
+them (`getAgentValidations`), at most 20 reads a run. The reads go one agent per Sigvara agent at a
+time, oldest claim first, so one operator's many claims cannot hold back another's. One still waiting
+for its first request is watched in the `ValidationRequest` logs from then on, and an agent's later
+requests are never read. What has been answered comes from the validator's own `Answered` and `Retired`
+logs, which only its owner can make, read up to 50 windows of `LOG_CHUNK_SIZE` blocks a run, in shadow
+mode too, so a switch to live finds them current.
+
+Until the link scan and, in live mode, the validator's logs have both been read to the run's block,
+only a slash's zero goes out, on the agents already answered for that Sigvara agent: where its score is
+live needs no link, and each is checked against the chain before it is sent. Everything else waits.
+
+Its mode is its own: `VALIDATE_MODE=shadow` (the default) logs `[validation] run: N planned, 0 sent,
+M skipped (...)`, and each answer it would send as `shadow: answer agent <id> ← <score>`, whatever
+`PUBLISH_MODE` is. Its state is the `validationState` part of `/data/publisher-state.json`, backed up
+with the rest. All of it can be rebuilt from the chain: a lost state file is read again from
+`VALIDATE_FROM_BLOCK`, the validator's logs first, over as many runs as that takes, and the daily read
+waits until it is done. `PUBLISH_MAX_TXS_PER_RUN` caps the cycle: the validation pass sends at most what
+the feedback run left, except a slash's zero, which may use the whole cap again, so a cycle with a slash
+can send up to twice the cap. The signer's `SIGNER_MAX_PER_HOUR` covers both passes. A new validator
+address starts the records over; answers the old contract gave stay as they were, slashed agents'
+included.
+
+**Going live**, in this order:
+
+1. Deploy `SigvaraValidator` with `script/DeployValidator.s.sol` from `D:\Sigvara`, with
+   `PUBLISHER_ADDRESS` as its owner, and note its address and deployment block.
+2. On the publisher's host, set `SIGVARA_VALIDATOR_ADDRESS` and `VALIDATE_FROM_BLOCK`, keep
+   `VALIDATE_MODE=shadow`, and `docker compose up -d`. The log names the validator. A validator that
+   names other registries or Sigvara contracts than these settings leaves the validation pass off, with
+   `[validation] off: ...` in the log, and feedback goes on.
+3. On `packrai-vps`, set `SIGNER_VALIDATOR_ADDRESS` to the same address and redeploy the signer at the
+   same commit. Its log names the validator.
+4. Name the validator in Sigvara's registration: the registration's owner sets the metadata key
+   `sigvaraValidator` on agent 897764 to its address.
+5. One end-to-end cycle with the simulation's solo agent, 897766. Its owner calls
+   `validationRequest(<validator>, 897766, <requestURI>, <requestHash>)` on the Validation Registry
+   (`0x8004Cb1BF31DAf7788923b405b754f57acEB4272` on Arc testnet), and the shadow log shows the answer it
+   would send. Then set `VALIDATE_MODE=live` and `VALIDATE_ALLOW_AGENT_IDS=897766`, and redeploy. Read it
+   back: `cast call 0x8004Cb1BF31DAf7788923b405b754f57acEB4272 "getSummary(uint256,address[],string)(uint64,uint8)" 897766 "[<validator>]" sigvara`
+   must return a count of 1 and the agent's spendable score, and after a score change, the new score.
+6. Empty `VALIDATE_ALLOW_AGENT_IDS` and redeploy.
+
+**When it stops answering**, the log says why:
+- `answering blocked: ...` is a failed gate: one of the feedback gates above, or
+  `SigvaraValidator's owner is ..., not the publisher`. Nothing is sent, and nothing owed is lost.
+- `SigvaraValidator does not see the link` means the oracle reads a link the contract does not, such as
+  a `sigvara` value that is not exactly 32 bytes. The agent's owner corrects the value.
+- `link moved; retired once the new agent is answered` follows the contract's order: an old answer whose
+  link still holds is retired only once its Sigvara agent has been answered on another request. If the
+  newer ERC-8004 agent never asks, the old answer stays as it was, and its `lastUpdate` ages.
+- `refused by SigvaraValidator: <reason>` is the contract refusing one answer or retire at the estimate,
+  which costs nothing. When the score or the link moved after it was read (`ScoreMismatch`,
+  `LinkDoesNotHold`, `LinkStillHolds`, `NotKeptRequest`, `AgentSlashed`), the next run reads again and
+  acts on what it finds. Any other reason is about the request itself, and the agent waits for the next
+  UTC day, except for a slash's zero. The rest go on either way.
+- `<didHash> not answered this run: ...` is one agent's read or transaction failing. It is tried again
+  next run.
+- `reading new requests failed`, `looking up agent ...'s requests failed` or `reading new scores failed`
+  leaves that read where it was, to resume next run. What is already pending is still answered.
+- `the link scan has not reached block ...` or `what was answered is read only to block ...`, each
+  ending `only a slash's zero goes out this run`: the link scan, or the validator's own logs, are not
+  yet read to the run's block, after a failed read or while a lost state file is read back. Until they
+  are, a slash's zero still goes out on agents already answered, and nothing else, since an answer
+  could otherwise go to the wrong agent, or one whose link has ended could be missed.
+- `could not read SigvaraValidator ...` at start means the node did not answer; the pass is set up at
+  the next cycle that can read it.
+
+**Rotating the key** moves the validator too. `SigvaraValidator`'s ownership moves in two steps, and the
+signer signs neither, so both are sent by hand: the old key calls `transferOwnership(<new publisher>)`
+and the new key calls `acceptOwnership()`. Until then the gate reads `SigvaraValidator's owner is ...,
+not the publisher`, and no answer is sent. Every kept request stays with the same validator.
+
 ## 6. Payment chains
 
 A payment chain is a chain the oracle only reads payments from ([ADR 0009](adr/0009-payments-on-base.md)).

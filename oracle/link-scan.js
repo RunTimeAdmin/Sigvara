@@ -151,6 +151,39 @@ function createLinkScanner({ chain, external, fromBlock, chunkSize, getState, se
   }
 
   /**
+   * The didHashes with a kept claim naming 8004 agent `agentId`, whether or not it still holds or
+   * is the newest. Reads nothing: the ERC-8004 publisher's validation pass uses it to find which
+   * Sigvara agents a new request could be for (validation.js).
+   */
+  function didsClaimedBy(agentId) {
+    const id = BigInt(agentId);
+    return Object.entries(getState()?.claims ?? {})
+      .filter(([, list]) => list.some((c) => BigInt(c.agentId) === id))
+      .map(([didHash]) => didHash);
+  }
+
+  /** The 8004 agents with a kept claim on `didHash`, newest claim first. Reads nothing. */
+  function claimants(didHash) {
+    return linkClaims.candidatesAt(getState()?.claims, didHash);
+  }
+
+  /** Every 8004 agent with a kept claim, whatever it names. Reads nothing. */
+  function claimedAgentIds() {
+    const ids = new Set();
+    for (const list of Object.values(getState()?.claims ?? {})) for (const c of list) ids.add(String(c.agentId));
+    return [...ids];
+  }
+
+  /** Every kept claim, as { agentId, didHash, block, logIndex }, oldest first. Reads nothing. */
+  function claimList() {
+    const out = [];
+    for (const [didHash, list] of Object.entries(getState()?.claims ?? {})) {
+      for (const c of list) out.push({ agentId: String(c.agentId), didHash, block: c.block, logIndex: c.logIndex });
+    }
+    return out.sort((a, b) => a.block - b.block || a.logIndex - b.logIndex);
+  }
+
+  /**
    * The 8004 agent `didHash` is linked to on chain as of `blockTag` when given: the newest claim
    * made by then that still holds there, or undefined. A claim holds while the 8004 agent still
    * names this didHash and is owned by `operator`, so clearing the key or moving the NFT undoes
@@ -170,7 +203,7 @@ function createLinkScanner({ chain, external, fromBlock, chunkSize, getState, se
     return undefined;
   }
 
-  return { scan, uncheckedAgents, covers, hasClaims, claimedAgentAt };
+  return { scan, uncheckedAgents, covers, hasClaims, didsClaimedBy, claimants, claimedAgentIds, claimList, claimedAgentAt };
 }
 
 module.exports = { createLinkScanner };

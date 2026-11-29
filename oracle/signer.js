@@ -2,21 +2,24 @@
 
 /**
  * The ERC-8004 publisher's signer, on a host other than the publisher's (docs/adr/0008, decision 4;
- * runbook section 5). It holds the publisher key, in an encrypted keystore, and signs three things
- * only:
+ * runbook section 5). It holds the publisher key, in an encrypted keystore, and signs these only:
  *
  *   - giveFeedback on the ERC-8004 Reputation Registry, tagged sigvara/score, a value of 0 to 100
  *     with no decimals, no endpoint, a data: feedback URI holding JSON, and the keccak256 of that JSON;
  *   - revokeFeedback on the same registry;
+ *   - with SIGNER_VALIDATOR_ADDRESS set, answer and retire on SigvaraValidator (docs/adr/0014), with
+ *     an answer of 0 to 100, a data: response URI holding JSON, and the keccak256 of that JSON. The
+ *     contract itself refuses an answer that is not the score SigvaraReputation holds;
  *   - the EIP-712 AgentWalletSet message that makes its own address the agentWallet of Sigvara's
  *     registration, for the registration's owner, due within five minutes.
  *
  * Each transaction is type 2, with no value and no access list or authorization, under a gas and
  * fee cap, and at the publisher's next nonce as the chain has it, so nothing can be signed ahead
  * and held. It signs no more than SIGNER_MAX_PER_HOUR an hour, counted across restarts. So a
- * compromised publisher host can make it post wrong Sigvara scores, at the rate of the cap and for
- * as long as it is compromised, but cannot make it move funds, delegate the account (EIP-7702),
- * call any other contract, or sign anything to use later. Requests must carry the HMAC in
+ * compromised publisher host can make it post wrong Sigvara scores as feedback, and delay or retire
+ * validation answers, at the rate of the cap and for as long as it is compromised, but cannot make
+ * it move funds, delegate the account (EIP-7702), call any other contract or function, such as the
+ * validator's ownership transfer, or sign anything to use later. Requests must carry the HMAC in
  * signer-auth.js and come from an address in SIGNER_ALLOW_FROM.
  *
  * Testnet only, by David's decision of 3 November 2026: the key is in a file, encrypted, and not in
@@ -40,6 +43,11 @@ const FEEDBACK = new ethers.Interface([
   'function giveFeedback(uint256 agentId, int128 value, uint8 valueDecimals, string tag1, string tag2, string endpoint, string feedbackURI, bytes32 feedbackHash)',
   'function revokeFeedback(uint256 agentId, uint64 feedbackIndex)',
 ]);
+// The two SigvaraValidator calls the publisher sends (validation.js). Its ownership calls are not here.
+const VALIDATOR = new ethers.Interface([
+  'function answer(bytes32 requestHash, bytes32 didHash, uint8 response, string responseURI, bytes32 responseHash)',
+  'function retire(bytes32 requestHash, string responseURI, bytes32 responseHash)',
+]);
 const WALLET_TYPES = {
   AgentWalletSet: [
     { name: 'agentId', type: 'uint256' },
@@ -57,17 +65,53 @@ const MAX_DEADLINE_DELAY = 300;
 
 const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
 const big = (x) => (x === undefined || x === null ? null : BigInt(x));
+const parse = (iface, data) => {
+  try { return iface.parseTransaction({ data }); } catch { return null; }
+};
+
+// One line for the log about a call the policy has passed.
+function describeCall(data) {
+  const f = parse(FEEDBACK, data);
+  if (f) return `${f.name} agent ${f.args[0]}${f.name === 'giveFeedback' ? ` value ${f.args[1]}` : ` #${f.args[1]}`}`;
+  const v = parse(VALIDATOR, data);
+  return v.name === 'answer' ? `answer request ${v.args[0]} value ${v.args[2]}` : `retire request ${v.args[0]}`;
+}
 
 /**
  * What the signer will sign. Each check returns why not, or null. The signer then signs a
  * transaction or message rebuilt from the checked values alone, so nothing unchecked rides along.
  * `chain` is what the chain says now: { pendingNonce, time }.
  */
-function createPolicy({ address, chainId, reputationRegistry, identityRegistry, agentId, agentOwner, maxGas, maxFeeWei }) {
+function createPolicy({ address, chainId, reputationRegistry, identityRegistry, agentId, agentOwner, maxGas, maxFeeWei, validator = null }) {
+  // A data: URI of at most MAX_FEEDBACK_URI holding JSON, with the keccak256 of that JSON.
+  function fileProblem(uri, hash, what) {
+    if (!uri.startsWith(DATA_URI) || uri.length > MAX_FEEDBACK_URI) return `only a data: ${what} URI`;
+    const file = Buffer.from(uri.slice(DATA_URI.length), 'base64');
+    try { JSON.parse(file.toString('utf8')); } catch { return `a ${what} URI that does not hold JSON`; }
+    if (hash !== ethers.keccak256(file)) return `a ${what} hash of the file it comes with`;
+    return null;
+  }
+
+  // An answer or a retire, exactly one call with nothing after it. SigvaraValidator checks the
+  // answer against SigvaraReputation itself; this keeps the signature to these two calls.
+  function validatorCall(data) {
+    const call = parse(VALIDATOR, data);
+    if (!call) return 'only answer or retire on SigvaraValidator';
+    if (VALIDATOR.encodeFunctionData(call.name, call.args).toLowerCase() !== String(data).toLowerCase()) return 'calldata that is not exactly one call';
+    if (call.name === 'answer') {
+      if (call.args[2] > 100n) return 'only an answer of 0 to 100';
+      return fileProblem(call.args[3], call.args[4], 'response');
+    }
+    return fileProblem(call.args[1], call.args[2], 'response');
+  }
+
   function transaction(t, chain) {
     if (!same(t.from, address)) return `from is not ${address}`;
     if (t.type !== undefined && big(t.type) !== 2n) return 'only type-2 transactions';
-    if (!same(t.to, reputationRegistry)) return 'only calls to the ERC-8004 Reputation Registry';
+    const toValidator = validator !== null && same(t.to, validator);
+    if (!same(t.to, reputationRegistry) && !toValidator) {
+      return validator === null ? 'only calls to the ERC-8004 Reputation Registry' : 'only calls to the ERC-8004 Reputation Registry or SigvaraValidator';
+    }
     if ((big(t.value) ?? 0n) !== 0n) return 'no value';
     if (big(t.chainId) !== BigInt(chainId)) return `only chain ${chainId}`;
     if ((t.accessList && t.accessList.length) || (t.authorizationList && t.authorizationList.length)) return 'no access list or authorization';
@@ -80,8 +124,8 @@ function createPolicy({ address, chainId, reputationRegistry, identityRegistry, 
     // The next nonce and no other: a signature for a later one could be held and used after the
     // publisher host that asked for it has been cleaned up.
     if (big(t.nonce) !== BigInt(chain.pendingNonce)) return `only the next nonce, ${chain.pendingNonce}`;
-    let call;
-    try { call = FEEDBACK.parseTransaction({ data: t.data }); } catch { call = null; }
+    if (toValidator) return validatorCall(t.data);
+    const call = parse(FEEDBACK, t.data);
     if (!call) return 'only giveFeedback or revokeFeedback';
     // Exactly the call, with nothing after it.
     if (FEEDBACK.encodeFunctionData(call.name, call.args).toLowerCase() !== String(t.data).toLowerCase()) return 'calldata that is not exactly one call';
@@ -90,10 +134,7 @@ function createPolicy({ address, chainId, reputationRegistry, identityRegistry, 
       if (tag1 !== 'sigvara' || tag2 !== 'score') return 'only feedback tagged sigvara/score';
       if (Number(decimals) !== 0 || value < 0n || value > 100n) return 'only a value of 0 to 100 with no decimals';
       if (endpoint !== '') return 'no endpoint';
-      if (!uri.startsWith(DATA_URI) || uri.length > MAX_FEEDBACK_URI) return 'only a data: feedback URI';
-      const file = Buffer.from(uri.slice(DATA_URI.length), 'base64');
-      try { JSON.parse(file.toString('utf8')); } catch { return 'a feedback URI that does not hold JSON'; }
-      if (hash !== ethers.keccak256(file)) return 'a feedback hash of the file it comes with';
+      return fileProblem(uri, hash, 'feedback');
     }
     return null;
   }
@@ -189,8 +230,7 @@ function createSigner({ wallet, policy, secret, allowFrom, maxPerHour, chainId, 
         chainId: BigInt(chainId), value: 0n, maxFeePerGas: big(tx.maxFeePerGas), maxPriorityFeePerGas: big(tx.maxPriorityFeePerGas),
       });
       record.add(t);
-      const call = FEEDBACK.parseTransaction({ data: tx.data });
-      log(`[signer] signed ${call.name} agent ${call.args[0]}${call.name === 'giveFeedback' ? ` value ${call.args[1]}` : ` #${call.args[1]}`} nonce ${big(tx.nonce)}`);
+      log(`[signer] signed ${describeCall(tx.data)} nonce ${big(tx.nonce)}`);
       return { result: raw };
     }
     const typed = typeof params[1] === 'string' ? JSON.parse(params[1]) : params[1];
@@ -304,6 +344,8 @@ function readConfig(env = process.env) {
     maxGas: BigInt(whole('SIGNER_MAX_GAS', 400_000, 21_000)),
     maxFeeWei: ethers.parseUnits(need('SIGNER_MAX_FEE_GWEI'), 'gwei'),
     maxPerHour: whole('SIGNER_MAX_PER_HOUR', 60, 1),
+    // SigvaraValidator, whose answer and retire it then signs too (docs/adr/0014). Unset, it signs neither.
+    validator: String(env.SIGNER_VALIDATOR_ADDRESS ?? '').trim() ? ethers.getAddress(String(env.SIGNER_VALIDATOR_ADDRESS).trim()) : null,
   };
 }
 
@@ -337,7 +379,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     said: (err) => redact(wordsOf(err), [cfg.rpcUrl]),
   });
   createServer(handler, cfg.allowFrom).listen(cfg.port, cfg.host, () => {
-    console.log(`[signer] ${wallet.address} on ${cfg.host}:${cfg.port}, from ${[...cfg.allowFrom].join(', ')}, at most ${cfg.maxPerHour} an hour`);
+    console.log(`[signer] ${wallet.address} on ${cfg.host}:${cfg.port}, from ${[...cfg.allowFrom].join(', ')}, at most ${cfg.maxPerHour} an hour${cfg.validator ? `, answers to SigvaraValidator ${cfg.validator}` : ''}`);
   });
 }
 

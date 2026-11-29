@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { ethers } = require('ethers');
 const {
-  TAG1, utcDay, feedbackFile, encodeFeedback, planUpdate, mayPostNow, liveGateProblems, agentKey,
+  TAG1, utcDay, feedbackFile, encodeFeedback, planUpdate, mayPostNow, liveGateProblems, agentKey, answerFile, answerDue,
 } = require('./publisher-policy');
 const { TAG_NORMALIZERS, meanRating } = require('./external');
 
@@ -109,4 +109,46 @@ test('liveGateProblems: nothing posts until the agentWallet is the publisher, th
   assert.match(liveGateProblems({ ...ok, signerAddress: '0x0000000000000000000000000000000000000002' })[0], /signs as/);
   assert.match(liveGateProblems({ ...ok, balance: 0n })[0], /below the floor/);
   assert.match(liveGateProblems({ ...ok, pendingTxs: 1 })[0], /1 transaction\(s\) from the publisher are still pending/);
+});
+
+// ---- validation answers (ADR 0014) ----------------------------------------------------
+
+test('answerFile: what names the request, and the score with where it was read; a retire carries no score', () => {
+  const base = {
+    chainId: 5042002, identityRegistry: '0x8004A818BFB912233c491871b3d84c89A494BD9e', agentId: '7',
+    validator: '0x5157000000000000000000000000000000000002', requestHash: `0x${'12'.repeat(32)}`,
+    readAt: { block: 120, time: 20_000 * DAY }, didHash: DID, reputation: '0x6603C96275e85F724Cdf74666b399365e4cA29ed',
+  };
+  const answer = answerFile({ ...base, spendable: 47, earned: 52, event: { kind: 'updated', txHash: `0x${'cd'.repeat(32)}`, block: 100, evidenceRoot: `0x${'ef'.repeat(32)}` } });
+  assert.deepEqual(answer, {
+    agentRegistry: 'eip155:5042002:0x8004A818BFB912233c491871b3d84c89A494BD9e',
+    agentId: 7,
+    validatorAddress: 'eip155:5042002:0x5157000000000000000000000000000000000002',
+    requestHash: base.requestHash,
+    createdAt: new Date(20_000 * DAY * 1000).toISOString(),
+    response: 47,
+    tag: 'sigvara',
+    sigvara: {
+      didHash: DID, reputation: base.reputation, readAtBlock: 120, readAtTime: new Date(20_000 * DAY * 1000).toISOString(),
+      spendable: 47, earned: 52, event: { kind: 'updated', transactionHash: `0x${'cd'.repeat(32)}`, block: 100, evidenceRoot: `0x${'ef'.repeat(32)}` },
+    },
+  });
+  const retired = answerFile({ ...base, retired: 'the link no longer holds' });
+  assert.equal(retired.response, 0);
+  assert.equal(retired.tag, 'sigvara-unlinked');
+  assert.deepEqual(Object.keys(retired.sigvara), ['didHash', 'reputation', 'readAtBlock', 'readAtTime', 'retired']);
+});
+
+test('answerDue: changed unless the sigvara answer holds this value for this agent; stale after 7 days', () => {
+  const now = 20_000 * DAY;
+  const held = { didHash: DID, value: 47, tag: 'sigvara', at: now - DAY };
+  const want = { didHash: DID, value: 47 };
+  assert.equal(answerDue(null, want, now), 'changed', 'nothing answered yet');
+  assert.equal(answerDue(held, want, now), 'unchanged');
+  assert.equal(answerDue({ ...held, didHash: DID.toUpperCase().replace('0X', '0x') }, want, now), 'unchanged', 'in any case');
+  assert.equal(answerDue(held, { ...want, value: 48 }, now), 'changed');
+  assert.equal(answerDue({ ...held, didHash: `0x${'cd'.repeat(32)}` }, want, now), 'changed', "another Sigvara agent's answer");
+  assert.equal(answerDue({ ...held, tag: 'sigvara-unlinked', value: 0 }, { ...want, value: 0 }, now), 'changed', 'a retired answer');
+  assert.equal(answerDue({ ...held, at: now - 7 * DAY + 1 }, want, now), 'unchanged');
+  assert.equal(answerDue({ ...held, at: now - 7 * DAY }, want, now), 'stale');
 });
