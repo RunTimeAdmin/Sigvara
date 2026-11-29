@@ -80,9 +80,12 @@ const ALERT_AGAIN_MS = 24 * 3600 * 1000;
  *   signer   address() (null when it does not answer), send(kind, agentId, args) -> tx hash.
  *            Unused in shadow mode, which needs none.
  *   state    get(), set(state), persist()
+ *   registry scan() -> { known, reach }: the didHashes of the agents registered up to block `reach`,
+ *            read as the oracle reads them. It does not throw: a failed read leaves `reach` where it
+ *            got to. Without it, every link log is checked, as before.
  *   pause    waited between two windows of reputation events (400 ms by default)
  */
-function createPublisher({ cfg, chain, scanner, reads, signer, state, log = console.log,
+function createPublisher({ cfg, chain, scanner, reads, signer, state, registry = null, log = console.log,
   pause = () => new Promise((resolve) => setTimeout(resolve, 400)) }) {
   const blank = () => ({
     mode: cfg.mode, eventCursor: null, pending: {}, tracked: [], lastRefreshDay: null,
@@ -119,10 +122,18 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, log = cons
     const out = { planned: [], sent: [], skipped: [], blocked: [], readAt };
 
     const linkedNow = new Set();
+    // As the oracle's runLinkScan does: a link log naming a didHash no agent was registered with costs
+    // no read, so anyone setting `sigvara` on many ERC-8004 agents cannot slow the scan. And the scan
+    // reads no further than the registry scan did, so an agent registered after that block is never
+    // taken for one that does not exist. Until the registry scan reaches the run's block, the run
+    // posts nothing, as for a link scan that has not.
+    const registered = registry ? await registry.scan() : { known: null, reach: head };
     try {
       // No further than the block this run reads at, so every link it uses was checked against
       // the same chain the run reads.
-      const found = await scanner.scan({ upTo: head, onClaim: (claim) => linkedNow.add(claim.didHash) });
+      const found = await scanner.scan({
+        known: registered.known, upTo: Math.min(head, registered.reach), onClaim: (claim) => linkedNow.add(claim.didHash),
+      });
       if (found) log(`[publisher] ${found} link(s) made on chain found`);
     } catch (err) {
       log(`[publisher] link scan failed: ${err.message}`);
@@ -486,6 +497,8 @@ function readConfig(env = process.env) {
     identityRegistry: address('EXTERNAL_IDENTITY_ADDRESS'),
     feedbackRegistry: address('EXTERNAL_REPUTATION_ADDRESS'),
     linkFromBlock: Number(need('EXTERNAL_LINK_FROM_BLOCK')),
+    // Where the registry scan starts, as for the oracle operators: SigvaraIdentity's deployment block.
+    registryFromBlock: Number(need('FROM_BLOCK')),
     fromBlock: Number(need('PUBLISH_FROM_BLOCK')),
     sigvaraAgentId: need('SIGVARA_ERC8004_AGENT_ID'),
     // Shadow mode can run before the publisher key exists; its feedback files then name the zero
@@ -515,19 +528,20 @@ function readConfig(env = process.env) {
 }
 
 /**
- * One state file, three writers: the link scan's checkpoint, the feedback cycle's state and the
- * validation pass's. Each reads and writes only its own part, or one saving the copy it read at the
- * start of a run would undo another's. The feedback cycle's part is the rest of the file, as it was
- * before the other two had parts of their own.
+ * One state file, four writers: the registry scan's and the link scan's checkpoints, the feedback
+ * cycle's state and the validation pass's. Each reads and writes only its own part, or one saving the
+ * copy it read at the start of a run would undo another's. The feedback cycle's part is the rest of
+ * the file, as it was before the others had parts of their own.
  */
 function stateSlots(store) {
-  const own = ['linkScanState', 'validationState'];
+  const own = ['registryScanState', 'linkScanState', 'validationState'];
   const slot = (key) => ({
     get: () => store.get()?.[key] ?? null,
     set: (value) => store.set({ ...(store.get() ?? {}), [key]: value }),
     persist: store.persist,
   });
   return {
+    registryScan: slot('registryScanState'),
     linkScan: slot('linkScanState'),
     validation: slot('validationState'),
     feedback: {
@@ -637,8 +651,12 @@ async function main() {
   const chain = require('./chain');
   const external = require('./external');
   const provider = rpcProvider(cfg.rpcUrl);
-  // The chain module's reads, with no key: the provider stands in for its wallet.
-  chain.init({ rpcUrl: cfg.rpcUrl, identityAddress: cfg.identityAddress, reputationAddress: cfg.reputation }, { provider, wallet: provider });
+  // The chain module's reads, with no key: the provider stands in for its wallet. Its registry scan
+  // starts where the oracle operators' does.
+  chain.init({
+    rpcUrl: cfg.rpcUrl, identityAddress: cfg.identityAddress, reputationAddress: cfg.reputation,
+    fromBlock: cfg.registryFromBlock, logChunkSize: cfg.chunkSize,
+  }, { provider, wallet: provider });
   external.init({ externalRpc: cfg.externalRpc, externalIdentity: cfg.identityRegistry, externalReputation: cfg.feedbackRegistry });
   const chainId = Number((await provider.getNetwork()).chainId);
   const externalChainId = await external.refreshChainId();
@@ -653,6 +671,25 @@ async function main() {
     chain, external, fromBlock: cfg.linkFromBlock, chunkSize: cfg.chunkSize,
     getState: slots.linkScan.get, setState: slots.linkScan.set, persist: store.persist,
   });
+  // The agents registered with Sigvara, read by the oracle's own registry scan (chain.js) and kept
+  // in this file. Its windows are kept as it reads them, so a catch-up cut short goes on next run.
+  chain.restoreScanState(slots.registryScan.get());
+  const registry = {
+    scan: async () => {
+      try {
+        await chain.getRegisteredAgents();
+      } catch (err) {
+        console.error(`[publisher] registry scan failed: ${err.message}; links are read as far as it got`);
+      }
+      const scanned = chain.getScanState();
+      slots.registryScan.set(scanned);
+      store.persist();
+      return {
+        known: new Set(scanned.agents.map((a) => String(a.didHash).toLowerCase())),
+        reach: scanned.lastScannedBlock ?? cfg.registryFromBlock - 1,
+      };
+    },
+  };
   const scores = new ethers.Contract(cfg.reputation, SCORE_ABI, provider);
   const feedback = new ethers.Contract(cfg.feedbackRegistry, FEEDBACK_ABI, provider);
   const wallets = new ethers.Contract(cfg.identityRegistry, WALLET_ABI, provider);
@@ -701,7 +738,7 @@ async function main() {
     ? remoteSigner({ url: cfg.signerUrl, secret: cfg.signerSecret, publisher: cfg.publisher, provider, chainId, to: cfg.feedbackRegistry, maxFeeWei: cfg.maxFeeWei, maxGas: cfg.maxGas })
     : null;
 
-  const publisher = createPublisher({ cfg: { ...cfg, chainId }, chain, scanner, reads, signer, state: slots.feedback });
+  const publisher = createPublisher({ cfg: { ...cfg, chainId }, chain, scanner, reads, signer, state: slots.feedback, registry });
   console.log(`[publisher] ${cfg.mode} mode, as ${cfg.publisher}, every ${cfg.pollSeconds}s, Sigvara's ERC-8004 agent ${cfg.sigvaraAgentId}, alerts ${cfg.webhookUrl ? 'to the webhook' : 'in this log only (no WEBHOOK_URL)'}`);
 
   // Validation answers (ADR 0014), when a validator is configured: the same process, key and scanner.
