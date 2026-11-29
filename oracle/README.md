@@ -422,7 +422,7 @@ not resend it without its `requestId`, which works as for `/flag`: the flags are
 
 ### `POST /link` (auth required)
 
-Link a Sigvara agent to its ERC-8004 identity for cross-protocol scoring. An agent can also link itself on chain, with no credential, by setting its ERC-8004 `sigvara` metadata key to the didHash ([integration guide](../docs/integration.md#linking-an-erc-8004-identity)); that link takes precedence over this one.
+Link a Sigvara agent to its ERC-8004 identity for cross-protocol scoring. An agent can also link itself on chain, with no credential, by setting its ERC-8004 `sigvara` metadata key to the didHash ([integration guide](../docs/integration.md#linking-an-erc-8004-identity)); that link takes precedence over this one. Once linked on chain, it can also ask for its score in the ERC-8004 Validation Registry, which the publisher answers ([integration guide](../docs/integration.md#the-score-in-the-erc-8004-validation-registry)).
 
 **Request:**
 ```json

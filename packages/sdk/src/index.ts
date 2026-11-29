@@ -1,6 +1,8 @@
 export { SigvaraAgent } from './agent';
 export { SigvaraVerifier, registerAgent } from './verifier';
 export { depositStake } from './stake';
+export { requestValidation, readValidation, validationRequestFile, ARC_TESTNET_VALIDATION } from './validation';
+export type { ValidationDeployment, ValidationRequestFile, RequestValidationResult, SigvaraValidation } from './validation';
 export { SigvaraGate, atomicNonceStore } from './gate';
 export { SigvaraTrustCheck, standingDecision, SCORE_BANDS, scoreBand } from './standing';
 export type { TrustCheckConfig, TrustVerdict, TrustReason, StandingReason } from './standing';

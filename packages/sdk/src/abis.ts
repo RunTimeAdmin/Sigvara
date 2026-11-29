@@ -40,3 +40,15 @@ export const ERC20_ABI = [
   'function balanceOf(address owner) view returns (uint256)',
   'function decimals() view returns (uint8)',
 ] as const;
+
+// The ERC-8004 Validation Registry (v2.0.0), as far as asking for and reading Sigvara's answer goes.
+export const VALIDATION_REGISTRY_ABI = [
+  'function validationRequest(address validatorAddress, uint256 agentId, string requestURI, bytes32 requestHash)',
+  'function getValidationStatus(bytes32 requestHash) view returns (address validatorAddress, uint256 agentId, uint8 response, bytes32 responseHash, string tag, uint256 lastUpdate)',
+  'function getAgentValidations(uint256 agentId) view returns (bytes32[])',
+] as const;
+
+// SigvaraValidator (docs/adr/0014-answer-erc8004-validation-requests.md).
+export const SIGVARA_VALIDATOR_ABI = [
+  'function keptRequest(uint256 agentId) view returns (bytes32)',
+] as const;
