@@ -439,8 +439,14 @@ Sigvara's own registration (agent 897764). The design and David's decisions are 
 |---|---|
 | Where | The primary's host, `/docker/sigvara-publisher`, from `deploy/docker-compose.publisher.vps.yml` and `oracle/.env.publisher.example`. One copy only, never on the checker. |
 | Container | `sigvara-publisher` |
-| State volume | `sigvara-publisher_publisher_state` (`/data/publisher-state.json`: the score-event and link scan positions, what is pending, and what was posted to which 8004 agent). The positions can be rebuilt from the chain; the record of where each score went cannot, and without it a score left on an 8004 agent that is no longer linked is not revoked. Back it up with the oracle state (section 1). |
+| State volume | `sigvara-publisher_publisher_state` (`/data/publisher-state.json`: the registry, score-event and link scan positions, the agents registered, what is pending, and what was posted to which 8004 agent). The positions can be rebuilt from the chain; the record of where each score went cannot, and without it a score left on an 8004 agent that is no longer linked is not revoked. Back it up with the oracle state (section 1). |
 | Key | None on this host. In live mode the policy signer (`oracle/signer.js`) on `packrai-vps` signs at `PUBLISH_SIGNER_URL`. On testnet its key is an encrypted keystore there (David, 3 November 2026); mainnet needs a KMS or HSM behind it |
+
+**Which links it reads.** It reads the agents registered with Sigvara as the oracle does, from
+`FROM_BLOCK` (SigvaraIdentity's deployment block, the same as the operators'), so a link log naming
+any other didHash costs no read, and its link scan stops where that scan has reached. On a first
+start, or after a lost state file, it reads every registration since `FROM_BLOCK`, about 1,200
+windows on Arc testnet, and posts nothing until it has. What it has read is kept between runs.
 
 **Shadow mode** (`PUBLISH_MODE=shadow`, the default) reads everything and sends nothing. Each run
 logs `[publisher] run: N planned, 0 sent, M skipped (reason: count, ...)`, and each post it would
@@ -516,8 +522,8 @@ below are done is `the registration's agentWallet is 0x18CB...4811, not the publ
   clearly stuck, have the signer replace it with a zero-value transaction from the publisher to
   itself at that nonce and a higher fee. When it has settled, the next run reads what landed, and
   revokes any duplicate it finds.
-- `the link scan has not reached block ...` means the link scan failed this run. It resumes at the
-  next.
+- `the link scan has not reached block ...` means the link scan failed this run, or the registry
+  scan has not yet read that far (`registry scan failed: ...` says why). Both resume at the next.
 - `<didHash> not published this run: ...` is one agent's read or transaction failing. It is tried
   again next run. A failed transaction also ends the run, before the next agent's revoke goes out.
   A revoke whose post failed is finished by the retry without a second revoke.

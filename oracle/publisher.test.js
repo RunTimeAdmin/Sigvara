@@ -888,6 +888,7 @@ test('readConfig: shadow mode needs no key, signer or publisher address; live mo
     RPC_URL: 'https://rpc.example', IDENTITY_ADDRESS: '0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd',
     REPUTATION_ADDRESS: '0x6603C96275e85F724Cdf74666b399365e4cA29ed', EXTERNAL_IDENTITY_ADDRESS: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
     EXTERNAL_REPUTATION_ADDRESS: REGISTRY, EXTERNAL_LINK_FROM_BLOCK: '70565000', PUBLISH_FROM_BLOCK: '70567000', SIGVARA_ERC8004_AGENT_ID: '897764',
+    FROM_BLOCK: '62662100',
   };
   const shadow = readConfig(base);
   assert.equal(shadow.mode, 'shadow');
@@ -903,6 +904,8 @@ test('readConfig: shadow mode needs no key, signer or publisher address; live mo
   assert.equal(liveCfg.signerSecret, SECRET);
   assert.throws(() => readConfig({ ...base, PUBLISH_MODE: 'loud' }), /shadow or live/);
   assert.throws(() => readConfig({ ...base, EXTERNAL_LINK_FROM_BLOCK: '' }), /EXTERNAL_LINK_FROM_BLOCK is required/);
+  assert.equal(shadow.registryFromBlock, 62662100);
+  assert.throws(() => readConfig({ ...base, FROM_BLOCK: '' }), /^Error: FROM_BLOCK is required/);
 });
 
 test('readConfig: validation answers are off without SIGVARA_VALIDATOR_ADDRESS, shadow by default, and live needs the signer whatever PUBLISH_MODE is', () => {
@@ -911,6 +914,7 @@ test('readConfig: validation answers are off without SIGVARA_VALIDATOR_ADDRESS, 
     RPC_URL: 'https://rpc.example', IDENTITY_ADDRESS: '0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd',
     REPUTATION_ADDRESS: '0x6603C96275e85F724Cdf74666b399365e4cA29ed', EXTERNAL_IDENTITY_ADDRESS: '0x8004A818BFB912233c491871b3d84c89A494BD9e',
     EXTERNAL_REPUTATION_ADDRESS: REGISTRY, EXTERNAL_LINK_FROM_BLOCK: '70565000', PUBLISH_FROM_BLOCK: '70567000', SIGVARA_ERC8004_AGENT_ID: '897764',
+    FROM_BLOCK: '62662100',
   };
   assert.equal(readConfig(base).validator, null);
   assert.equal(readConfig({ ...base, VALIDATE_MODE: 'live' }).signerUrl, '', 'VALIDATE_MODE alone changes nothing');
@@ -930,22 +934,92 @@ test('readConfig: validation answers are off without SIGVARA_VALIDATOR_ADDRESS, 
   assert.deepEqual([...live.validateAllowAgentIds], ['897766']);
 });
 
-test('stateSlots: the feedback cycle, the link scan and the validation pass each keep to their own part of the file', () => {
-  let file = { linkScanState: { cursor: 1 }, validationState: { requests: { 7: '0xab' } }, posted: { 7: { day: 1 } } };
+test('stateSlots: the registry scan, the link scan, the feedback cycle and the validation pass each keep to their own part of the file', () => {
+  let file = {
+    registryScanState: { lastScannedBlock: 5 }, linkScanState: { cursor: 1 }, validationState: { requests: { 7: '0xab' } }, posted: { 7: { day: 1 } },
+  };
   const store = { get: () => file, set: (s) => { file = s; }, persist: () => {} };
   const slots = stateSlots(store);
   assert.deepEqual(slots.feedback.get(), { posted: { 7: { day: 1 } } });
   // The feedback cycle saves the copy it read at the start of its run: the other parts stay as they are now.
   slots.feedback.set({ posted: { 8: { day: 2 } } });
-  assert.deepEqual(file, { posted: { 8: { day: 2 } }, linkScanState: { cursor: 1 }, validationState: { requests: { 7: '0xab' } } });
+  assert.deepEqual(file, {
+    posted: { 8: { day: 2 } }, registryScanState: { lastScannedBlock: 5 }, linkScanState: { cursor: 1 }, validationState: { requests: { 7: '0xab' } },
+  });
   slots.validation.set({ requests: {} });
   slots.linkScan.set({ cursor: 2 });
-  assert.deepEqual(file, { posted: { 8: { day: 2 } }, linkScanState: { cursor: 2 }, validationState: { requests: {} } });
+  slots.registryScan.set({ lastScannedBlock: 6 });
+  assert.deepEqual(file, {
+    posted: { 8: { day: 2 } }, registryScanState: { lastScannedBlock: 6 }, linkScanState: { cursor: 2 }, validationState: { requests: {} },
+  });
   assert.deepEqual(slots.validation.get(), { requests: {} });
-  // A file written before the validation pass existed reads as it did.
+  assert.deepEqual(slots.registryScan.get(), { lastScannedBlock: 6 });
+  // A file written before the registry scan or the validation pass existed reads as it did.
   file = { linkScanState: { cursor: 3 }, posted: {} };
   assert.deepEqual(slots.feedback.get(), { posted: {} });
   assert.equal(slots.validation.get(), null);
+  assert.equal(slots.registryScan.get(), null);
+});
+
+const { createLinkScanner } = require('./link-scan');
+
+test('a flood of link logs naming didHashes no agent was registered with costs the link scan no read', async () => {
+  const ZERO_OPERATOR = `0x${'0'.repeat(40)}`;
+  // 1,000 ERC-8004 agents naming didHashes no Sigvara agent has, as anyone can set them, then agent 7's link to did(1).
+  const junk = Array.from({ length: 1000 }, (_, i) => ({ agentId: BigInt(1000 + i), value: did(0x10000 + i), blockNumber: 101 + Math.floor(i / 100), logIndex: i % 100 }));
+  const claim = { agentId: 7n, value: did(1), blockNumber: 115, logIndex: 0 };
+  const run = async (registry) => {
+    const counted = { agentInfo: 0, owner: 0 };
+    const { w, deps } = setup({ mode: 'live' });
+    const linkState = { value: null };
+    const scanner = createLinkScanner({
+      chain: {
+        readWithBackoff: (_label, fn) => fn(),
+        isTransientReadError: () => false,
+        getAgentInfo: async (d) => { counted.agentInfo += 1; return { operator: d === did(1) ? OPERATOR : ZERO_OPERATOR }; },
+      },
+      external: {
+        latestBlock: async () => w.head,
+        readLinkLogs: async (_key, from, to) => [...junk, claim].filter((l) => l.blockNumber >= from && l.blockNumber <= to),
+        ownerAt: async () => { counted.owner += 1; return OPERATOR; },
+        claimHolds: async (agentId, _key, d, operator) => String(agentId) === '7' && d === did(1) && operator === OPERATOR,
+      },
+      fromBlock: 100, chunkSize: 1000,
+      getState: () => linkState.value, setState: (s) => { linkState.value = s; }, persist: () => {},
+    });
+    const publisher = createPublisher({ ...deps, scanner, registry });
+    await publisher.runOnce();
+    return { counted, w, claims: Object.keys(linkState.value?.claims ?? {}) };
+  };
+
+  const filtered = await run({ scan: async () => ({ known: new Set([did(1)]), reach: 120 }) });
+  assert.deepEqual(filtered.counted, { agentInfo: 1, owner: 1 }, 'only the registered agent is read');
+  assert.deepEqual(filtered.claims, [did(1)], 'and its link is found');
+  assert.deepEqual(kinds(filtered.w), ['post'], 'and posted to');
+
+  // Without the registry, as before, each of the 1,000 cost a read.
+  const unfiltered = await run(null);
+  assert.equal(unfiltered.counted.agentInfo, 1001);
+});
+
+test('the link scan reads no further than the registry scan, and the run posts nothing until it has caught up', async () => {
+  const { w, deps, logs } = setup({ mode: 'live' });
+  const asked = [];
+  deps.scanner.scan = async (options) => { asked.push(options); return 0; };
+  deps.scanner.covers = (block) => asked[asked.length - 1].upTo >= block;
+  let reach = 110;
+  const publisher = createPublisher({ ...deps, registry: { scan: async () => ({ known: new Set([did(1)]), reach }) } });
+
+  await publisher.runOnce();
+  assert.deepEqual([...asked[0].known], [did(1)], 'the agents the registry scan found');
+  assert.equal(asked[0].upTo, 110, 'no further than it read');
+  assert.deepEqual(w.sends, []);
+  assert.ok(logs.some((l) => /link scan has not reached block 120/.test(l)));
+
+  reach = 500;
+  await publisher.runOnce();
+  assert.equal(asked[1].upTo, 120, "and no further than the run's own block");
+  assert.deepEqual(kinds(w), ['post'], 'the agent waited, and is posted to now');
 });
 
 const { cycle, runAlerts, webhookNotifier } = require('./publisher');
