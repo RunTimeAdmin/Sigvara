@@ -436,3 +436,19 @@ test('trackPollOutcome: failures that do not reach the threshold stay quiet and 
   }
   assert.deepEqual(state, { failures: 0, alerted: false });
 });
+
+test('trackPollOutcome: with `again`, failures that go on are raised again a day after the last alert', () => {
+  const HOUR = 3_600_000;
+  const everyMs = 24 * HOUR;
+  let state = { failures: 0, alerted: false };
+  const seen = [];
+  // [hours since the first failure, ok]
+  for (const [h, ok] of [[0, false], [1, false], [2, false], [25, false], [26, false], [50, false], [51, true], [52, false]]) {
+    const r = trackPollOutcome(state, ok, 3, { nowMs: h * HOUR, everyMs });
+    state = r.state;
+    seen.push(r.action);
+  }
+  // First at the third failure (hour 2); not at hour 25, 23 hours on; again at hour 26 and hour 50.
+  assert.deepEqual(seen, [null, null, 'alert', null, 'alert', 'alert', 'recovered', null]);
+  assert.equal(state.failures, 1, 'a good run started the count over');
+});

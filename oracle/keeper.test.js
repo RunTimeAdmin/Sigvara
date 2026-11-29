@@ -73,6 +73,7 @@ function harness({ mode = 'live', proposals = {}, events = [], simulate = () => 
   let saved = initial;
   let head = 1000;
   let now = NOW;
+  let wall = 0; // the host's clock, in ms
   const alerts = [];
   const sent = [];
   const scanned = [];
@@ -95,10 +96,12 @@ function harness({ mode = 'live', proposals = {}, events = [], simulate = () => 
     sender,
     state: { get: () => saved && JSON.parse(JSON.stringify(saved)), set: (s) => { saved = JSON.parse(JSON.stringify(s)); }, persist: () => {} },
     notify: async (level, title, lines) => { alerts.push({ level, title, lines }); },
+    wallNow: () => wall,
   });
   return {
     keeper, alerts, sent, scanned, state: () => saved,
     setHead: (n) => { head = n; }, setNow: (t) => { now = t; }, setPending: (n) => { pendingTxs = n; },
+    setWall: (ms) => { wall = ms; },
   };
 }
 
@@ -391,6 +394,23 @@ test('a good run after the failure alert says the keeper is running again, once'
   await h.keeper.runOnce();
   assert.deepEqual(h.alerts.map((a) => a.level), ['alert', 'ok']);
   assert.match(h.alerts[1].title, /running again/);
+});
+
+test('failed runs that go on are reported again a day after the last report, on the host clock', async () => {
+  const h = harness();
+  const err = new Error('getaddrinfo ENOTFOUND rpc.example');
+  const HOUR = 3_600_000;
+  for (let i = 1; i <= 6; i++) await h.keeper.runFailed(err);
+  assert.equal(h.alerts.length, 1);
+  h.setWall(23 * HOUR);
+  await h.keeper.runFailed(err);
+  assert.equal(h.alerts.length, 1, 'not within the day');
+  h.setWall(24 * HOUR);
+  await h.keeper.runFailed(err);
+  assert.equal(h.alerts.length, 2, 'a day after the first');
+  assert.match(h.alerts[1].title, /failed 8 runs in a row/);
+  await h.keeper.runOnce();
+  assert.deepEqual(h.alerts.map((a) => a.level), ['alert', 'alert', 'ok']);
 });
 
 // The container's healthcheck (docker-compose.keeper.vps.yml), run against state files. The scan rewrites

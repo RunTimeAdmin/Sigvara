@@ -733,6 +733,7 @@ test('live mode: blocked while SigvaraValidator is owned by another address; not
   const { w, pass, state } = setup({ mode: 'live', owner: SOMEONE });
   const r = await pass.runOnce();
   assert.match(r.blocked.join('; '), /SigvaraValidator's owner is 0x0+b0, not the publisher/);
+  assert.equal(r.run, 'blocked', 'which cycle reports as a problem');
   assert.deepEqual(w.sends, []);
   assert.deepEqual(state().answers, {});
   assert.ok(state().pending[did(1)]);

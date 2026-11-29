@@ -258,12 +258,20 @@ function describeDivergence(d) {
  * forgotten, so a watcher that could no longer do its job looked the same from outside as
  * one with nothing to report. After `threshold` failures in a row it alerts once, and says
  * so once when it recovers. `state` is { failures, alerted }; the new state is returned.
+ *
+ * With `again` ({ nowMs, everyMs }), an alert is raised again every `everyMs` while the
+ * failures go on, so one alert missed is not one forgotten. The state then also keeps
+ * `alertedAtMs`, the last time it alerted.
  */
-function trackPollOutcome(state, ok, threshold = 3) {
+function trackPollOutcome(state, ok, threshold = 3, again = null) {
   if (ok) return { state: { failures: 0, alerted: false }, action: state.alerted ? 'recovered' : null };
   const failures = state.failures + 1;
-  const alert = failures >= threshold && !state.alerted;
-  return { state: { failures, alerted: state.alerted || alert }, action: alert ? 'alert' : null };
+  const first = failures >= threshold && !state.alerted;
+  const repeat = !first && state.alerted && again !== null && again.nowMs - (state.alertedAtMs ?? 0) >= again.everyMs;
+  const alert = first || repeat;
+  const next = { failures, alerted: state.alerted || alert };
+  if (again !== null) next.alertedAtMs = alert ? again.nowMs : state.alertedAtMs;
+  return { state: next, action: alert ? 'alert' : null };
 }
 
 module.exports.describeDivergence = describeDivergence;
