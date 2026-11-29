@@ -95,8 +95,8 @@ test('an agent that never bonded is neither read nor scanned for, and a credit i
 
   assert.equal(await evidenceCount(bonded.didHash), 1, 'the bonded agent is credited from the scan');
   assert.equal(await evidenceCount(never.didHash), 1, 'the other keeps the credit it held, and gains none');
-  assert.deepEqual((await oracle.call('GET', '/health')).body.agents, { registered: 2, bonded: 1 });
-  assert.match(oracle.logs(), /2 agent\(s\) found, 1 bonded/);
+  assert.deepEqual((await oracle.call('GET', '/health')).body.agents, { bonded: 1 });
+  assert.match(oracle.logs(), /1 bonded agent\(s\)/);
 });
 
 test('POST /attest refuses a payment from before the first bond, and waits while the bond is unread', async () => {

@@ -439,14 +439,15 @@ Sigvara's own registration (agent 897764). The design and David's decisions are 
 |---|---|
 | Where | The primary's host, `/docker/sigvara-publisher`, from `deploy/docker-compose.publisher.vps.yml` and `oracle/.env.publisher.example`. One copy only, never on the checker. |
 | Container | `sigvara-publisher` |
-| State volume | `sigvara-publisher_publisher_state` (`/data/publisher-state.json`: the registry, score-event and link scan positions, the agents registered, what is pending, and what was posted to which 8004 agent). The positions can be rebuilt from the chain; the record of where each score went cannot, and without it a score left on an 8004 agent that is no longer linked is not revoked. Back it up with the oracle state (section 1). |
+| State volume | `sigvara-publisher_publisher_state` (`/data/publisher-state.json`: the registry, score-event and link scan positions, the agents that have bonded, what is pending, and what was posted to which 8004 agent). The positions can be rebuilt from the chain; the record of where each score went cannot, and without it a score left on an 8004 agent that is no longer linked is not revoked. Back it up with the oracle state (section 1). |
 | Key | None on this host. In live mode the policy signer (`oracle/signer.js`) on `packrai-vps` signs at `PUBLISH_SIGNER_URL`. On testnet its key is an encrypted keystore there (David, 3 November 2026); mainnet needs a KMS or HSM behind it |
 
-**Which links it reads.** It reads the agents registered with Sigvara as the oracle does, from
-`FROM_BLOCK` (SigvaraIdentity's deployment block, the same as the operators'), so a link log naming
-any other didHash costs no read, and its link scan stops where that scan has reached. On a first
-start, or after a lost state file, it reads every registration since `FROM_BLOCK`, about 1,200
-windows on Arc testnet, and posts nothing until it has. What it has read is kept between runs. On 29
+**Which links it reads.** It reads the agents that have bonded with Sigvara as the oracle does, from
+`FROM_BLOCK` (SigvaraIdentity's deployment block, the same as the operators'), and counts a link only
+once its agent had bonded by the link's block (ADR 0013, section 8). A link log naming any other
+didHash costs no read, and its link scan stops where that scan has reached. On a first start, or
+after a lost state file, it reads the identity registry's status and operator logs since
+`FROM_BLOCK`, about 1,200 windows on Arc testnet, and posts nothing until it has. What it has read is kept between runs. On 29
 November 2026 that took an hour and 40 minutes at Arc's public rate limit, and its rate-limited runs
 raised the failed-runs alert once (see Alerts below), then the notice that it was running again.
 

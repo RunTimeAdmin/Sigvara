@@ -190,10 +190,14 @@ test('two operators, one scanning Base before it reads the handover and one afte
 test('the registry scan keeps the time of each operator change, and reads it for one kept without', async () => {
   chain.reset();
   const logs = [
-    { args: { didHash: '0xdid1', agentAddress: '0xagent1', operator: '0xa' }, blockNumber: 110, eventName: 'AgentRegistered' },
+    { args: { didHash: '0xdid1', newStatus: 0n }, blockNumber: 110, eventName: 'AgentStatusUpdated' }, // its first bond
     { args: { didHash: '0xdid1', from: '0xa', to: '0xc' }, blockNumber: 150, eventName: 'OperatorTransferred' },
   ];
-  const identityContract = { filters: {}, queryFilter: async (_f, a, b) => logs.filter((l) => l.blockNumber >= a && l.blockNumber <= b) };
+  const identityContract = {
+    filters: {},
+    queryFilter: async (_f, a, b) => logs.filter((l) => l.blockNumber >= a && l.blockNumber <= b),
+    getIdentity: async () => ({ operator: '0xa', agentAddress: '0xagent1', ed25519PubKey: '0x00', status: 0n, registeredAt: 1n }),
+  };
   const provider = { getBlockNumber: async () => 199, getBlock: async (n) => ({ number: n, timestamp: T0 + n }) };
   const start = () => chain.init(
     { rpcUrl: 'x', privateKey: '0x' + '1'.repeat(64), identityAddress: '0x' + '1'.repeat(40),

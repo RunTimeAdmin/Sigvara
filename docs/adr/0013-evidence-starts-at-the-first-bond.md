@@ -7,7 +7,9 @@
 bonded agent list in `oracle/index.js`, tested in `oracle/first-bond.test.js` and beside each. Step 3 is done: both
 Arc testnet operators have run `31ad9bc` since 16 November 2026, 19:20 UTC. Their first epochs found 46 agents and
 46 bonded, the demo agent among them, and neither held a credit from before its agent's first bond (2,582 payments
-each). Code references in sections 1 and 3 are to main at `9be7aa7`, before the build.
+each). Code references in sections 1 and 3 are to main at `9be7aa7`, before the build. Section 8 (29 November 2026)
+holds nothing for an agent before its first bond: it replaces section 3, B.2's record of a registration that never
+bonded and the link scan's list of every registration, and closes section 6's first bullet.
 
 ## 1. Context
 
@@ -149,3 +151,49 @@ B's single fact per agent.
    `/health` counts compared. Mainnet starts with the rule.
 4. Docs: `docs/payment-backed-attestations.md` (the rule and `before_bond`), `docs/quickstart.md` step 5, and
    `oracle/README.md`.
+
+## 8. Addendum, 29 November 2026: nothing is held before the first bond
+
+A security review of `8c00d2e` on 29 November 2026 rated section 6's first bullet Medium. Measured with records shaped
+as the registry scan kept them, each registration that never bonded held about 390 bytes of the oracle's heap and
+220 bytes of its saved state, plus a passing copy at each save, and V8's heap limit in the operators' 768 MB containers
+is 432 MB. A few hundred thousand such registrations, about 1,250 to 2,500 USDC of gas at the estimate in section 1,
+would stop both operators at their next save, and again after each restart. The owner chose to close it in the oracle,
+as section 6 named, rather than with option A's fee.
+
+1. The registry scan holds nothing for an agent before its first bond. It reads `AgentStatusUpdated` and
+   `OperatorTransferred`, and `AgentRegistered` only while a registry made registrations `Active`
+   (`ACTIVE_AT_REGISTRATION_BEFORE`). At an agent's first `Active` log it reads the agent from the identity registry as
+   of that block: its address and its operator. That is one read per first bond, and a bond costs the minimum stake
+   (`getRegisteredAgents` and `noteBond` in `oracle/chain.js`).
+2. An agent is held from its first bond's block. Its `blockNumber` is that block, and its operator history starts
+   there with the operator it had at the end of that block, so a change in that block or before is already in it
+   (`noteOperatorChange`).
+3. A link made on chain counts only when its agent had bonded by the claim's block (`bondedBy`, used by
+   `oracle/link-scan.js` on the operators and the ERC-8004 publisher alike). A claim made before the bond is never read
+   again. Setting the key once more after the bond makes a new one (`docs/integration.md`).
+4. On a payment chain, ADR 0009 section 7 bars every address the registry scan names as the agent's operator. Those
+   names now start at the first bond, so an address that was the operator only before it is no longer barred. A
+   wallet that was never the operator counts already, so this allows nothing a fresh wallet does not.
+5. A payment chain's check of the recipient's code on the scored chain reads it at the first bond's block, not the
+   registration's. Code at an address does not go away, so an agent registered at a contract is still refused.
+6. A payment-chain outcome or attestation for an agent the registry scan does not hold goes to the bond check, as one
+   for an agent that had not bonded did before: `before_bond` for an agent still `PendingBond`, or once the scan has
+   read past the payment's time, and 503 (`bond_not_seen`) until then. Its code on the scored chain is read as it is
+   now. One slashed and forgotten is answered as before.
+7. A state saved before this holds every registration, each with its history from the registration. At the first
+   start, once any catch-up of first bonds (option B, step 6) is done, what never bonded goes and what has is held as
+   if first read at its bond (`holdFromFirstBonds`). No read is needed, and an operator that has run since before holds
+   what one starting from `FROM_BLOCK` holds.
+8. `/health` reports `agents: { bonded }`.
+
+Rolling back to an earlier build needs the state file saved before the deploy, or a registry scan from `FROM_BLOCK`:
+an earlier build learns of an agent from its registration log, which this build neither reads nor keeps.
+
+A registration that never bonds now costs the oracle nothing: it is not read, kept or saved. In
+`oracle/chain.test.js` a scan through 20,000 registrations and 5,000 operator changes of agents that never bonded holds
+one agent, the one that bonded, with one read. The same tests fail on the code before this section.
+
+Before the deploy, both Arc testnet operators held 45 agents and the publisher 48 (three slashed agents the operators
+had dropped), all bonded. The 4 link claims each kept were all made after their agent's first bond, and the one agent
+with an operator change made it after its bond, so no evidence and no link changes with this section.

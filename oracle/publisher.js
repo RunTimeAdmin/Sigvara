@@ -671,8 +671,9 @@ async function main() {
     chain, external, fromBlock: cfg.linkFromBlock, chunkSize: cfg.chunkSize,
     getState: slots.linkScan.get, setState: slots.linkScan.set, persist: store.persist,
   });
-  // The agents registered with Sigvara, read by the oracle's own registry scan (chain.js) and kept
-  // in this file. Its windows are kept as it reads them, so a catch-up cut short goes on next run.
+  // The agents that have bonded with Sigvara, each from its first bond, read by the oracle's own
+  // registry scan (chain.js) and kept in this file. Its windows are kept as it reads them, so a
+  // catch-up cut short goes on next run.
   chain.restoreScanState(slots.registryScan.get());
   const registry = {
     scan: async () => {
@@ -684,10 +685,8 @@ async function main() {
       const scanned = chain.getScanState();
       slots.registryScan.set(scanned);
       store.persist();
-      return {
-        known: new Set(scanned.agents.map((a) => String(a.didHash).toLowerCase())),
-        reach: scanned.lastScannedBlock ?? cfg.registryFromBlock - 1,
-      };
+      // A link counts from the agent's first bond, as on the oracle operators (link-scan.js).
+      return { known: chain.bondedBy, reach: scanned.lastScannedBlock ?? cfg.registryFromBlock - 1 };
     },
   };
   const scores = new ethers.Contract(cfg.reputation, SCORE_ABI, provider);

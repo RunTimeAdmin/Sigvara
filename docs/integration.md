@@ -188,10 +188,10 @@ The didHash is `computeDidHash(agent)` on Sigvara's identity registry. On Arc te
 ERC-8004 identity registry is `0x8004A818BFB912233c491871b3d84c89A494BD9e` and Sigvara's is
 `0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd` ([deployments/5042002.json](../deployments/5042002.json)).
 
-Two things make the claim count. The Sigvara agent must already be registered when the key is
-set, and its operator must have owned the 8004 agent since a block before the one the key is
-set in. So set the key in a transaction of its own after the 8004 agent is minted, not in the
-`register` call that mints it. A claim that fails either test is never read again; setting the
+Two things make the claim count. The Sigvara agent must already have bonded when the key is set
+(its first bond, the block it became `Active`), and its operator must have owned the 8004 agent
+since a block before the one the key is set in. So set the key after the agent's first bond, in a
+transaction of its own after the 8004 agent is minted, not in the `register` call that mints it. A claim that fails either test is never read again; setting the
 key once more, correctly, makes a new one.
 
 An oracle finds the link at its next epoch if it has `EXTERNAL_LINK_FROM_BLOCK` set and its

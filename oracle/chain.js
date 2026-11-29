@@ -188,7 +188,10 @@ let lastScannedBlock = null;
 // How far status logs have been read for first bonds (ADR 0013). Level with lastScannedBlock except after a state
 // saved before they were read, which getRegisteredAgents catches up first.
 let bondsReadTo = null;
-let knownAgents = new Map(); // didHash => { didHash, agentAddress, blockNumber, bondedBlock? }
+// didHash => { didHash, agentAddress, operator, blockNumber, bondedBlock, operators? }: the agents that have bonded, each
+// held from its first bond (ADR 0013), so `blockNumber` is that block. A registration costs only gas, so one that has
+// not bonded is not held at all.
+let knownAgents = new Map();
 
 // deps lets tests inject fake provider/wallet/contracts instead of connecting
 // to a real RPC. Production usage (index.js) calls init(cfg) with no deps.
@@ -219,10 +222,6 @@ function reset() {
   localDidHash = null;
 }
 
-// Returns ALL agents registered so far. Only scans new blocks since the last call
-// (chunking getLogs into windows of chunkSize to stay within free-tier RPC limits,
-// e.g. Alchemy: 10) and accumulates them into knownAgents, so repeated epochs don't
-// rescan chain history but every previously-seen agent is still rescored each epoch.
 /**
  * queryFilter with backoff on a rate-limited node.
  *
@@ -272,24 +271,43 @@ function restoreScanState(state) {
 
 // An agent that has changed operator, as the payment scans need it: who the operator was from which
 // block (paymentScan.operatorAt), and from what time, that block's (paymentScan.operatorsNamedAt). The
-// list starts here, so an agent that never changed has none. A scan run again over the same blocks
-// reads the registration first, which starts the list over.
+// list starts at the block the agent is held from, its first bond's, so an agent that never changed
+// since has none.
 function noteOperatorChange(e, atMs) {
   const agent = knownAgents.get(e.args.didHash);
-  if (!agent) return; // slashed and forgotten
+  if (!agent) return; // not bonded yet, or slashed and forgotten
+  // The agent was read as the registry had it at the end of the block it is held from, so a change in that block or
+  // before is in it already. One the list holds comes from a scan read again over the same blocks.
+  if (!(e.blockNumber > agent.blockNumber)) return;
   const operators = agent.operators ?? [{ fromBlock: agent.blockNumber, operator: agent.operator }];
+  if (operators.some((o) => o.fromBlock > e.blockNumber || (o.fromBlock === e.blockNumber && o.operator === e.args.to))) return;
   agent.operators = [...operators, { fromBlock: e.blockNumber, operator: e.args.to, atMs }];
   agent.operator = e.args.to;
 }
 
 // An agent's first bond (ADR 0013): the block of its first AgentStatusUpdated to Active. The identity registry allows
 // Active only with the minimum stake, whoever asks, and nothing returns to PendingBond, so this is the block the
-// first bond landed in. A later Active, after a suspension, changes nothing.
-function noteBond(e) {
+// first bond landed in. A later Active, after a suspension, changes nothing. The scan holds the agent from here on,
+// as the registry had it at the end of that block (`atBond`). A registration a state saved before bonds were read
+// still holds is given its bond (getRegisteredAgents' catch-up).
+function noteBond(e, atBond) {
   if (Number(e.args.newStatus) !== STATUS_ACTIVE) return;
   const agent = knownAgents.get(e.args.didHash);
-  if (!agent || Number.isInteger(agent.bondedBlock)) return; // slashed and forgotten, or bonded before
-  agent.bondedBlock = e.blockNumber;
+  if (agent) {
+    if (!hasBonded(agent)) agent.bondedBlock = e.blockNumber;
+    return;
+  }
+  if (!atBond) return;
+  knownAgents.set(e.args.didHash, {
+    didHash: e.args.didHash,
+    agentAddress: atBond.agentAddress,
+    // The payment scanner needs it to refuse an operator paying its own agent, which is the attested path's rule and
+    // must not become cheaper to dodge because the evidence arrives by a different door. noteOperatorChange keeps it
+    // current.
+    operator: atBond.operator,
+    blockNumber: e.blockNumber,
+    bondedBlock: e.blockNumber,
+  });
 }
 
 /** Whether the registry scan has seen this agent's first bond, which is when its evidence starts (ADR 0013). */
@@ -297,11 +315,39 @@ function hasBonded(agent) {
   return Number.isInteger(agent?.bondedBlock);
 }
 
-/** How many agents the registry scan holds, and how many of them have bonded, for /health. */
+/**
+ * Whether the agent had bonded by `block`, as far as the registry scan has read. A link made on chain counts only from
+ * the agent's first bond, as its evidence does (link-scan.js), and the bond is a block on the chain, so every reader
+ * that has read that far decides the same.
+ */
+function bondedBy(didHash, block) {
+  const agent = knownAgents.get(String(didHash).toLowerCase());
+  return hasBonded(agent) && agent.bondedBlock <= block;
+}
+
+/** How many agents the registry scan holds, all of them bonded (ADR 0013), for /health. */
 function agentCounts() {
   let bonded = 0;
   for (const agent of knownAgents.values()) if (hasBonded(agent)) bonded += 1;
-  return { registered: knownAgents.size, bonded };
+  return { bonded };
+}
+
+// A state saved before the scan held agents from their first bond holds every registration, each with its history from
+// the registration. What has not bonded goes, and what has is held as if first read at its bond: from that block, with
+// the operator it had then and the changes after. That is what an operator starting today reads, so both decide alike.
+// No read is needed: the history held says who the operator was at the bond.
+function holdFromFirstBonds() {
+  for (const [didHash, agent] of knownAgents) {
+    if (!hasBonded(agent)) { knownAgents.delete(didHash); continue; }
+    if (!(agent.blockNumber < agent.bondedBlock)) continue;
+    const history = agent.operators ?? [{ fromBlock: agent.blockNumber, operator: agent.operator }];
+    let atBond = history[0].operator;
+    for (const o of history) if (o.fromBlock <= agent.bondedBlock) atBond = o.operator;
+    const later = history.filter((o) => o.fromBlock > agent.bondedBlock);
+    agent.blockNumber = agent.bondedBlock;
+    if (later.length) agent.operators = [{ fromBlock: agent.bondedBlock, operator: atBond }, ...later];
+    else delete agent.operators;
+  }
 }
 
 /** The last block whose status logs the registry scan has read, or null before it has read any. */
@@ -315,16 +361,19 @@ async function blockMs(n) {
   return Number(block.timestamp) * 1000;
 }
 
+/**
+ * The agents that have bonded, each held from its first bond (ADR 0013). Reads only the blocks since the last call,
+ * in windows of logChunkSize to stay within what a node serves, so repeated epochs don't rescan history, and every
+ * agent held before is still in the list.
+ *
+ * A registration is not held: it costs only gas, and holding each one let a flood of them fill the oracle's memory
+ * (security review, 29 November 2026). The status and operator logs are read, and at an agent's first Active the agent
+ * is read from the registry as of that block: one read a bond, and a bond costs the minimum stake.
+ */
 async function getRegisteredAgents() {
   const chunkSize = cfg_.logChunkSize;
-  // All three in one read, in chain order, so a change or a bond is applied after the registration it follows.
-  const filter = [[AGENT_REGISTERED_TOPIC, OPERATOR_TRANSFERRED_TOPIC, STATUS_TOPIC]];
   const latest = await provider.getBlockNumber();
   const fromBlock = lastScannedBlock !== null ? lastScannedBlock + 1 : cfg_.fromBlock;
-  // A change held without its time, from a state an earlier build saved, is given it first.
-  for (const agent of knownAgents.values()) {
-    for (const o of (agent.operators ?? []).slice(1)) if (!Number.isFinite(o.atMs)) o.atMs = await blockMs(o.fromBlock);
-  }
   // A registration a registry made Active, before it started agents at PendingBond, is bonded from that block.
   const activeUntil = ACTIVE_AT_REGISTRATION_BEFORE[String(cfg_.identityAddress).toLowerCase()];
   const activeAtRegistration = (block) => Number.isInteger(activeUntil) && block < activeUntil;
@@ -348,30 +397,54 @@ async function getRegisteredAgents() {
     bondsReadTo = end;
     if (end < lastScannedBlock) await sleep(400);
   }
+  // Once those are read, what a state saved before held is held as today's scan would hold it.
+  holdFromFirstBonds();
+  // A change held without its time, from a state an earlier build saved, is given it.
+  for (const agent of knownAgents.values()) {
+    for (const o of (agent.operators ?? []).slice(1)) if (!Number.isFinite(o.atMs)) o.atMs = await blockMs(o.fromBlock);
+  }
 
   if (fromBlock <= latest) {
     for (let start = fromBlock; start <= latest; start += chunkSize) {
       const end = Math.min(start + chunkSize - 1, latest);
-      const chunk = await readSplitting((a, b) => queryWithBackoff(filter, a, b), start, end, { pause: () => sleep(400) });
-      // Each change's time, read before any of the chunk is applied, so a read that fails leaves it to be read again whole.
+      // Status and operator logs in one read, in chain order, so a change is applied after the bond it follows.
+      // Registrations only where a registry made them Active: everywhere else an agent is held from its first bond.
+      const topics = activeAtRegistration(start)
+        ? [AGENT_REGISTERED_TOPIC, OPERATOR_TRANSFERRED_TOPIC, STATUS_TOPIC]
+        : [OPERATOR_TRANSFERRED_TOPIC, STATUS_TOPIC];
+      const chunk = await readSplitting((a, b) => queryWithBackoff([topics], a, b), start, end, { pause: () => sleep(400) });
+      // What the chunk needs read, in chain order, before any of it is applied, so a read that fails leaves it to be
+      // read again whole: each first bond's agent as of its block, and the time of each change after the block an
+      // agent is held from (noteOperatorChange). Logs about agents that have not bonded cost nothing more.
+      const atBond = new Map();
       const changedAt = new Map();
+      const heldFrom = new Map();
+      const heldSince = (did) => knownAgents.get(did)?.blockNumber ?? heldFrom.get(did);
       for (const e of chunk) {
-        if (e.eventName === 'OperatorTransferred' && !changedAt.has(e.blockNumber)) changedAt.set(e.blockNumber, await blockMs(e.blockNumber));
+        const did = e.args.didHash;
+        if (e.eventName === 'AgentRegistered') {
+          if (activeAtRegistration(e.blockNumber)) heldFrom.set(did, e.blockNumber);
+        } else if (e.eventName === 'AgentStatusUpdated') {
+          if (Number(e.args.newStatus) === STATUS_ACTIVE && heldSince(did) === undefined) {
+            const agent = await getAgentInfo(did, e.blockNumber);
+            if (agent.registeredAt === 0) throw new Error(`the registry holds no agent ${did} at block ${e.blockNumber}, where it bonded`);
+            atBond.set(did, agent);
+            heldFrom.set(did, e.blockNumber);
+          }
+        } else if (e.blockNumber > heldSince(did) && !changedAt.has(e.blockNumber)) {
+          changedAt.set(e.blockNumber, await blockMs(e.blockNumber));
+        }
       }
       for (const e of chunk) {
         if (e.eventName === 'OperatorTransferred') { noteOperatorChange(e, changedAt.get(e.blockNumber)); continue; }
-        if (e.eventName === 'AgentStatusUpdated') { noteBond(e); continue; }
+        if (e.eventName === 'AgentStatusUpdated') { noteBond(e, atBond.get(e.args.didHash)); continue; }
+        if (!activeAtRegistration(e.blockNumber)) continue;
         knownAgents.set(e.args.didHash, {
           didHash: e.args.didHash,
           agentAddress: e.args.agentAddress,
-          // Already in the event, so keeping it costs nothing and saves a read per
-          // agent, and noteOperatorChange keeps it current. The payment scanner needs it
-          // to refuse an operator paying its own agent, which is the attested path's rule
-          // and must not become cheaper to dodge just because the evidence now arrives by
-          // a different door.
           operator: e.args.operator,
           blockNumber: e.blockNumber,
-          ...(activeAtRegistration(e.blockNumber) ? { bondedBlock: e.blockNumber } : {}),
+          bondedBlock: e.blockNumber,
         });
       }
       // Checkpoint every chunk, not once at the end. A rate-limited node can stop a
@@ -1167,6 +1240,7 @@ module.exports = {
   getRegisteredAgents,
   knownAgent,
   hasBonded,
+  bondedBy,
   agentCounts,
   bondsRead,
   blockMs,

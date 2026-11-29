@@ -89,7 +89,7 @@ test('a canary that passes lets the checkpoint advance', async () => {
   assert.equal(savedCheckpoint(), HEAD + 100 - CONFIRMATIONS, 'the empty range was proved empty and is done');
 });
 
-test('a payment made before the agent registered is skipped, and the scan goes on past it', async () => {
+test('a payment made before the agent first bonded is skipped, and the scan goes on past it', async () => {
   const world = new World();
   const registeredBlock = HEAD - 500;
   const agent = world.addRegisteredAgent({ registeredBlock });
@@ -106,7 +106,7 @@ test('a payment made before the agent registered is skipped, and the scan goes o
   world.set('scanLogs', [log(registeredBlock - 1), log(registeredBlock), log(registeredBlock + 1)]);
   oracle = await startOracle({ world, env: ENV });
   await waitForEpochs(1);
-  assert.match(oracle.logs(), /payment scan \d+-\d+: 2 credited, 1 skipped .*"before_registration":1/);
+  assert.match(oracle.logs(), /payment scan \d+-\d+: 2 credited, 1 skipped .*"before_bond":1/);
   assert.equal(savedCheckpoint(), HEAD - CONFIRMATIONS);
   const evidence = await oracle.call('GET', `/evidence/${agent.didHash}`);
   assert.deepEqual(

@@ -26,17 +26,25 @@ function makeFakeProvider(latestBlock, timestamp = 1_700_000_000) {
 }
 
 function makeFakeIdentityContract({ events = [], identities = {} } = {}) {
+  const asked = [];
   return {
+    asked,
     filters: { AgentRegistered: () => 'AgentRegistered-filter' },
     queryFilter: async (_filter, start, end) =>
       events.filter(e => e.blockNumber >= start && e.blockNumber <= end),
-    getIdentity: async didHash => {
+    getIdentity: async (didHash, overrides) => {
+      asked.push([didHash, overrides?.blockTag]);
       const id = identities[didHash];
       if (!id) throw new Error(`no fake identity configured for ${didHash}`);
       return id;
     },
   };
 }
+
+// ADR 0013: an agent is held from its first bond, the block of its first AgentStatusUpdated to Active, as the
+// registry had it at the end of that block.
+const bondEvent = (didHash, block) => ({ args: { didHash, newStatus: 0n }, blockNumber: block, eventName: 'AgentStatusUpdated' });
+const identityOf = (agentAddress, operator = '0xOperator') => ({ operator, agentAddress, ed25519PubKey: '0x00', status: 0n, registeredAt: 1_700_000_000n });
 
 function makeFakeReputationContract({ pending = {}, challengeWindow = 3600 } = {}) {
   const calls = { proposeReputation: [], finalizeReputation: [] };
@@ -65,28 +73,27 @@ beforeEach(() => {
 // getRegisteredAgents / pruneAgent
 // -------------------------------------------------------------------------
 
-test('getRegisteredAgents: returns agents registered since fromBlock', async () => {
-  const events = [
-    { blockNumber: 105, args: { didHash: '0xaaa', agentAddress: '0xAgentA' } },
-    { blockNumber: 110, args: { didHash: '0xbbb', agentAddress: '0xAgentB' } },
-  ];
-  chain.init(CFG, {
-    provider: makeFakeProvider(120),
-    identityContract: makeFakeIdentityContract({ events }),
-    reputationContract: makeFakeReputationContract(),
+test('getRegisteredAgents: returns the agents that bonded since fromBlock, each read at its bond', async () => {
+  const events = [bondEvent('0xaaa', 105), bondEvent('0xbbb', 110)];
+  const identity = makeFakeIdentityContract({
+    events, identities: { '0xaaa': identityOf('0xAgentA', '0xOpA'), '0xbbb': identityOf('0xAgentB', '0xOpB') },
   });
+  chain.init(CFG, { provider: makeFakeProvider(120), identityContract: identity, reputationContract: makeFakeReputationContract() });
 
   const agents = await chain.getRegisteredAgents();
 
-  assert.equal(agents.length, 2);
   assert.deepEqual(agents.map(a => a.didHash).sort(), ['0xaaa', '0xbbb']);
+  assert.deepEqual(identity.asked, [['0xaaa', 105], ['0xbbb', 110]], 'each as of its bond block');
+  assert.deepEqual(chain.knownAgent('0xaaa'), {
+    didHash: '0xaaa', agentAddress: '0xAgentA', operator: '0xOpA', blockNumber: 105, bondedBlock: 105,
+  });
 });
 
-test('knownAgent: what the scan found, with its registration block, and null for an agent it has not', async () => {
-  const events = [{ blockNumber: 105, args: { didHash: '0xaaa', agentAddress: '0xAgentA' } }];
+test('knownAgent: what the scan holds, from its first bond, and null for an agent it does not', async () => {
+  const events = [bondEvent('0xaaa', 105)];
   chain.init(CFG, {
     provider: makeFakeProvider(120),
-    identityContract: makeFakeIdentityContract({ events }),
+    identityContract: makeFakeIdentityContract({ events, identities: { '0xaaa': identityOf('0xAgentA') } }),
     reputationContract: makeFakeReputationContract(),
   });
   assert.equal(chain.knownAgent('0xaaa'), null, 'not before a scan');
@@ -97,19 +104,18 @@ test('knownAgent: what the scan found, with its registration block, and null for
 });
 
 test('getRegisteredAgents: second call only scans new blocks but keeps prior agents', async () => {
-  const firstBatch = [{ blockNumber: 105, args: { didHash: '0xaaa', agentAddress: '0xAgentA' } }];
+  const firstBatch = [bondEvent('0xaaa', 105)];
+  const identities = { '0xaaa': identityOf('0xAgentA'), '0xbbb': identityOf('0xAgentB') };
   chain.init(CFG, {
     provider: makeFakeProvider(120),
-    identityContract: makeFakeIdentityContract({ events: firstBatch }),
+    identityContract: makeFakeIdentityContract({ events: firstBatch, identities }),
     reputationContract: makeFakeReputationContract(),
   });
   const firstAgents = await chain.getRegisteredAgents();
   assert.equal(firstAgents.length, 1);
 
-  // Simulate a new agent registered in a later block, and the chain having advanced.
-  const secondBatchContract = makeFakeIdentityContract({
-    events: [{ blockNumber: 150, args: { didHash: '0xbbb', agentAddress: '0xAgentB' } }],
-  });
+  // Simulate a new agent bonding in a later block, and the chain having advanced.
+  const secondBatchContract = makeFakeIdentityContract({ events: [bondEvent('0xbbb', 150)], identities });
   chain.init(CFG, {
     provider: makeFakeProvider(160),
     identityContract: secondBatchContract,
@@ -133,13 +139,10 @@ test('getRegisteredAgents: returns empty array when no agents registered', async
 });
 
 test('pruneAgent: removes an agent from the known set', async () => {
-  const events = [
-    { blockNumber: 105, args: { didHash: '0xaaa', agentAddress: '0xAgentA' } },
-    { blockNumber: 110, args: { didHash: '0xbbb', agentAddress: '0xAgentB' } },
-  ];
+  const events = [bondEvent('0xaaa', 105), bondEvent('0xbbb', 110)];
   chain.init(CFG, {
     provider: makeFakeProvider(120),
-    identityContract: makeFakeIdentityContract({ events }),
+    identityContract: makeFakeIdentityContract({ events, identities: { '0xaaa': identityOf('0xAgentA'), '0xbbb': identityOf('0xAgentB') } }),
     reputationContract: makeFakeReputationContract(),
   });
   await chain.getRegisteredAgents();
@@ -353,11 +356,9 @@ test('getRegisteredAgents: keeps progress when a chunk fails part way through', 
     filters: { AgentRegistered: () => ({}) },
     queryFilter: async (_f, start) => {
       if (start === 1200) throw new Error('rate limit exceeded');
-      return [{
-        args: { didHash: '0xdid' + start, agentAddress: '0xagent' },
-        blockNumber: start,
-      }];
+      return [bondEvent('0xdid' + start, start)];
     },
+    getIdentity: async () => identityOf('0xagent'),
   };
   chain.init(
     { rpcUrl: 'x', privateKey: '0x' + '1'.repeat(64), identityAddress: '0x' + '1'.repeat(40),
@@ -379,11 +380,9 @@ test('getRegisteredAgents: a chunk the node refuses for its size is read in halv
     filters: { AgentRegistered: () => ({}) },
     queryFilter: async (_f, start, end) => {
       if (end - start + 1 > 30 && start <= 1150 && end >= 1150) throw refusals.arcTooMany();
-      return Array.from({ length: end - start + 1 }, (_, i) => ({
-        args: { didHash: `0xdid${start + i}`, agentAddress: '0xagent' },
-        blockNumber: start + i,
-      }));
+      return Array.from({ length: end - start + 1 }, (_, i) => bondEvent(`0xdid${start + i}`, start + i));
     },
+    getIdentity: async () => identityOf('0xagent'),
   };
   chain.init(
     { rpcUrl: 'x', privateKey: '0x' + '1'.repeat(64), identityAddress: '0x' + '1'.repeat(40),
@@ -397,19 +396,26 @@ test('getRegisteredAgents: a chunk the node refuses for its size is read in halv
   assert.equal(chain.getScanState().lastScannedBlock, 1199);
 });
 
-test('getRegisteredAgents: follows an operator change, and an agent with none stays as it was', async () => {
+test('getRegisteredAgents: follows an operator change from the first bond, and an agent with none stays as it was', async () => {
   chain.reset();
-  const registered = (n, block, operator) => ({ args: { didHash: `0xdid${n}`, agentAddress: `0xagent${n}`, operator }, blockNumber: block, eventName: 'AgentRegistered' });
+  const bonded = (n, block) => bondEvent(`0xdid${n}`, block);
   const changed = (n, block, from, to) => ({ args: { didHash: `0xdid${n}`, from, to }, blockNumber: block, eventName: 'OperatorTransferred' });
   const logs = [
-    registered(1, 110, '0xa'),
-    registered(2, 120, '0xb'),
+    changed(1, 105, '0xz', '0xa'), // before its bond: the registry's answer at the bond says who it was then
+    bonded(1, 110),
+    bonded(2, 120),
     changed(1, 150, '0xa', '0xc'),
     changed(1, 180, '0xc', '0xd'),
-    changed(9, 190, '0xx', '0xy'), // an agent not known here, slashed and forgotten
+    changed(9, 190, '0xx', '0xy'), // an agent that has not bonded
   ];
-  const fakeIdentity = { filters: {}, queryFilter: async (_f, a, b) => logs.filter((l) => l.blockNumber >= a && l.blockNumber <= b) };
-  const getBlock = async (n) => ({ number: n, timestamp: 1_000 + n });
+  const identities = { '0xdid1': identityOf('0xagent1', '0xa'), '0xdid2': identityOf('0xagent2', '0xb') };
+  const fakeIdentity = {
+    filters: {},
+    queryFilter: async (_f, a, b) => logs.filter((l) => l.blockNumber >= a && l.blockNumber <= b),
+    getIdentity: async (did) => identities[did],
+  };
+  const timesRead = [];
+  const getBlock = async (n) => { timesRead.push(n); return { number: n, timestamp: 1_000 + n }; };
   const start = (cfgFrom) => chain.init(
     { rpcUrl: 'x', privateKey: '0x' + '1'.repeat(64), identityAddress: '0x' + '1'.repeat(40),
       reputationAddress: '0x' + '2'.repeat(40), fromBlock: cfgFrom, logChunkSize: 1000 },
@@ -418,6 +424,7 @@ test('getRegisteredAgents: follows an operator change, and an agent with none st
   start(100);
   const agents = await chain.getRegisteredAgents();
   assert.equal(agents.length, 2, 'a change names nobody new');
+  assert.deepEqual(timesRead, [150, 180], 'only the changes of an agent held by then are timed');
   const one = agents.find((a) => a.didHash === '0xdid1');
   assert.equal(one.operator, '0xd');
   assert.deepEqual(one.operators, [
@@ -428,13 +435,13 @@ test('getRegisteredAgents: follows an operator change, and an agent with none st
   assert.equal('operators' in two, false, 'the state of an agent that never changed is as it always was');
 
   // Read again over the same blocks, the list comes out the same and not doubled.
-  chain.restoreScanState({ lastScannedBlock: 99, agents: JSON.parse(JSON.stringify(agents)) });
+  chain.restoreScanState({ lastScannedBlock: 99, bondsReadTo: 99, agents: JSON.parse(JSON.stringify(agents)) });
   const again = await chain.getRegisteredAgents();
   assert.deepEqual(again.find((a) => a.didHash === '0xdid1').operators, one.operators);
 
   // And it survives a restart, with what comes after it added on.
   chain.reset();
-  chain.restoreScanState(JSON.parse(JSON.stringify({ lastScannedBlock: 199, agents })));
+  chain.restoreScanState(JSON.parse(JSON.stringify({ lastScannedBlock: 199, bondsReadTo: 199, agents })));
   logs.push(changed(1, 210, '0xd', '0xe'));
   const fakeProvider = { getBlockNumber: async () => 220, getBlock };
   chain.init(
@@ -447,7 +454,7 @@ test('getRegisteredAgents: follows an operator change, and an agent with none st
   assert.equal(later.operators.length, 4);
 });
 
-test('getRegisteredAgents: asks for all three events by their signatures in the contract', async () => {
+test('getRegisteredAgents: asks for status and operator logs by their signatures in the contract, and no registrations', async () => {
   const { ethers } = require('ethers');
   const fs = require('node:fs');
   const path = require('node:path');
@@ -466,10 +473,9 @@ test('getRegisteredAgents: asks for all three events by their signatures in the 
   );
   await chain.getRegisteredAgents();
   assert.deepEqual(asked, [[
-    ethers.id('AgentRegistered(bytes32,address,address,bytes32)'),
     ethers.id('OperatorTransferred(bytes32,address,address)'),
     ethers.id('AgentStatusUpdated(bytes32,uint8)'),
-  ]]);
+  ]], 'a registration costs only gas, so a flood of them is not even read');
 });
 
 // ADR 0013: an agent's evidence starts at its first bond, the block of its first AgentStatusUpdated to Active.
@@ -480,19 +486,23 @@ const bondCfg = { rpcUrl: 'x', privateKey: '0x' + '1'.repeat(64), identityAddres
 test("getRegisteredAgents: an agent's first Active log is its bond, and a later one changes nothing", async () => {
   chain.reset();
   const logs = [
-    registeredLog(1, 110), registeredLog(2, 120),
+    registeredLog(1, 110), registeredLog(2, 120), // a node that sent them anyway: they hold nobody
     statusLog(1, 130, 0), statusLog(1, 140, 1), statusLog(1, 150, 0),
     statusLog(2, 160, 1), // suspended by its operator without a bond
-    statusLog(9, 170, 0), // an agent not known here, slashed and forgotten
   ];
-  const fakeIdentity = { filters: {}, queryFilter: async (_f, a, b) => logs.filter((l) => l.blockNumber >= a && l.blockNumber <= b) };
+  const asked = [];
+  const fakeIdentity = {
+    filters: {},
+    queryFilter: async (_f, a, b) => logs.filter((l) => l.blockNumber >= a && l.blockNumber <= b),
+    getIdentity: async (did, overrides) => { asked.push([did, overrides.blockTag]); return identityOf('0xagent1', '0xop'); },
+  };
   chain.init(bondCfg, { provider: { getBlockNumber: async () => 199 }, wallet: {}, identityContract: fakeIdentity, reputationContract: {} });
   const agents = await chain.getRegisteredAgents();
-  assert.equal(agents.length, 2, 'a status log names nobody new');
-  assert.equal(agents.find((a) => a.didHash === '0xdid1').bondedBlock, 130);
-  assert.equal(agents.find((a) => a.didHash === '0xdid2').bondedBlock, undefined, 'a suspension is not a bond');
-  assert.deepEqual(agents.filter(chain.hasBonded).map((a) => a.didHash), ['0xdid1']);
-  assert.deepEqual(chain.agentCounts(), { registered: 2, bonded: 1 });
+  assert.deepEqual(agents.map((a) => a.didHash), ['0xdid1'], 'a registration or a suspension holds nobody');
+  assert.equal(chain.knownAgent('0xdid1').bondedBlock, 130);
+  assert.equal(chain.knownAgent('0xdid1').blockNumber, 130, 'held from its bond');
+  assert.deepEqual(asked, [['0xdid1', 130]], 'read once, at its first bond');
+  assert.deepEqual(chain.agentCounts(), { bonded: 1 });
   assert.equal(chain.bondsRead(), 199);
   assert.equal(chain.getScanState().bondsReadTo, 199, 'saved with the scan');
 });
@@ -517,8 +527,9 @@ test('restoreScanState: a state saved before first bonds were read reads them on
   assert.equal(chain.bondsRead(), 109, 'from the block before its oldest registration');
   const agents = await chain.getRegisteredAgents();
   assert.deepEqual(asked, [[[[ethers.id('AgentStatusUpdated(bytes32,uint8)')]], 110, 199]], 'status logs alone, up to its cursor');
-  assert.equal(agents.length, 2, 'an agent it had forgotten does not come back');
-  assert.equal(agents.find((a) => a.didHash === '0xdid1').bondedBlock, 130);
+  assert.deepEqual(agents.map((a) => a.didHash), ['0xdid1'], 'the one that never bonded goes, and one it had forgotten does not come back');
+  assert.equal(agents[0].bondedBlock, 130);
+  assert.equal(agents[0].blockNumber, 130, 'held from its bond, as a scan starting today would hold it');
   assert.equal(chain.getScanState().bondsReadTo, 199);
 
   asked.length = 0;
@@ -567,6 +578,7 @@ test("getRegisteredAgents: on Arc testnet's registry, a registration before Pend
   const fakeIdentity = {
     filters: {},
     queryFilter: async (_f, a, b) => { asked.push([a, b]); return logs.filter((l) => l.blockNumber >= a && l.blockNumber <= b); },
+    getIdentity: async () => identityOf('0xagent2', '0xop'),
   };
   const cfg = { ...bondCfg, identityAddress: TESTNET_IDENTITY, fromBlock: PENDING_BOND_FROM - 300000, logChunkSize: 1_000_000 };
   chain.init(cfg, { provider: { getBlockNumber: async () => PENDING_BOND_FROM + 2000 }, wallet: {}, identityContract: fakeIdentity, reputationContract: {} });
@@ -589,6 +601,101 @@ test("getRegisteredAgents: on Arc testnet's registry, a registration before Pend
   assert.deepEqual(asked, [[PENDING_BOND_FROM + 1000, PENDING_BOND_FROM + 2000]]);
   assert.equal(chain.knownAgent('0xdid1').bondedBlock, PENDING_BOND_FROM - 250000);
   assert.equal(chain.knownAgent('0xdid2').bondedBlock, PENDING_BOND_FROM + 1010);
+});
+
+// Security review, 29 November 2026: a registration costs only gas, and holding each one let a flood of them fill the
+// oracle's memory. Nothing is held for an agent before its first bond.
+test('getRegisteredAgents: a flood of registrations and changes for agents that never bonded holds nothing and reads nothing', async () => {
+  chain.reset();
+  const logs = [];
+  for (let i = 0; i < 20_000; i++) {
+    logs.push({ args: { didHash: `0xflood${i}`, agentAddress: `0xagent${i}`, operator: '0xop' }, blockNumber: 110 + (i % 50), eventName: 'AgentRegistered' });
+  }
+  for (let i = 0; i < 5_000; i++) {
+    logs.push({ args: { didHash: `0xflood${i}`, from: '0xop', to: '0xop2' }, blockNumber: 170 + (i % 20), eventName: 'OperatorTransferred' });
+  }
+  logs.push(bondEvent('0xreal', 195));
+  logs.sort((a, b) => a.blockNumber - b.blockNumber);
+  const identity = makeFakeIdentityContract({ events: logs, identities: { '0xreal': identityOf('0xagentReal') } });
+  let blockReads = 0;
+  const provider = { getBlockNumber: async () => 199, getBlock: async (n) => { blockReads += 1; return { number: n, timestamp: 1_000 + n }; } };
+  chain.init(bondCfg, { provider, wallet: {}, identityContract: identity, reputationContract: {} });
+  const agents = await chain.getRegisteredAgents();
+  assert.deepEqual(agents.map((a) => a.didHash), ['0xreal'], 'only the agent that bonded');
+  assert.equal(chain.getScanState().agents.length, 1, 'and only it is saved');
+  assert.equal(identity.asked.length, 1, 'one read, at the bond');
+  assert.equal(blockReads, 0, 'no change of an agent that never bonded is timed');
+  assert.deepEqual(chain.agentCounts(), { bonded: 1 });
+});
+
+test('getRegisteredAgents: a state saved before is held as a scan starting today would hold it', async () => {
+  chain.reset();
+  chain.init({ ...bondCfg, fromBlock: 100 }, {
+    provider: { getBlockNumber: async () => 500, getBlock: async (n) => ({ number: n, timestamp: 1_000 + n }) },
+    wallet: {}, identityContract: makeFakeIdentityContract(), reputationContract: {},
+  });
+  chain.restoreScanState({
+    lastScannedBlock: 500,
+    bondsReadTo: 500,
+    agents: [
+      { didHash: '0xnever', agentAddress: '0xa0', operator: '0xop', blockNumber: 110 },
+      { didHash: '0xboth', agentAddress: '0xa1', operator: '0xc', blockNumber: 120, bondedBlock: 140,
+        operators: [{ fromBlock: 120, operator: '0xa' }, { fromBlock: 130, operator: '0xb', atMs: 1_130_000 }, { fromBlock: 150, operator: '0xc', atMs: 1_150_000 }] },
+      { didHash: '0xbefore', agentAddress: '0xa2', operator: '0xb', blockNumber: 120, bondedBlock: 140,
+        operators: [{ fromBlock: 120, operator: '0xa' }, { fromBlock: 130, operator: '0xb', atMs: 1_130_000 }] },
+      { didHash: '0xnone', agentAddress: '0xa3', operator: '0xd', blockNumber: 160, bondedBlock: 170 },
+      { didHash: '0xdemo', agentAddress: '0xa4', blockNumber: 90, bondedBlock: 90 },
+    ],
+  });
+  const agents = await chain.getRegisteredAgents();
+  const held = Object.fromEntries(agents.map((a) => [a.didHash, a]));
+  assert.deepEqual(Object.keys(held).sort(), ['0xbefore', '0xboth', '0xdemo', '0xnone'], 'the registration that never bonded goes');
+  assert.deepEqual(held['0xboth'], {
+    didHash: '0xboth', agentAddress: '0xa1', operator: '0xc', blockNumber: 140, bondedBlock: 140,
+    operators: [{ fromBlock: 140, operator: '0xb' }, { fromBlock: 150, operator: '0xc', atMs: 1_150_000 }],
+  }, 'from its bond, with the operator it had then and the changes after');
+  assert.deepEqual(held['0xbefore'], { didHash: '0xbefore', agentAddress: '0xa2', operator: '0xb', blockNumber: 140, bondedBlock: 140 },
+    'a change before the bond is in the operator it had then');
+  assert.deepEqual(held['0xnone'], { didHash: '0xnone', agentAddress: '0xa3', operator: '0xd', blockNumber: 170, bondedBlock: 170 });
+  assert.deepEqual(held['0xdemo'], { didHash: '0xdemo', agentAddress: '0xa4', blockNumber: 90, bondedBlock: 90 }, 'bonded at registration: as it was');
+});
+
+test('bondedBy: whether the agent had bonded by a block, as far as the registry scan has read', async () => {
+  chain.init(CFG, {
+    provider: makeFakeProvider(120),
+    identityContract: makeFakeIdentityContract({ events: [bondEvent('0xaaa', 105)], identities: { '0xaaa': identityOf('0xAgentA') } }),
+    reputationContract: makeFakeReputationContract(),
+  });
+  assert.equal(chain.bondedBy('0xaaa', 200), false, 'not before the scan has read it');
+  await chain.getRegisteredAgents();
+  assert.equal(chain.bondedBy('0xaaa', 104), false);
+  assert.equal(chain.bondedBy('0xaaa', 105), true, 'from its bond block on');
+  assert.equal(chain.bondedBy('0xAAA', 200), true, 'in either case');
+  assert.equal(chain.bondedBy('0xbbb', 200), false);
+});
+
+test('getRegisteredAgents: a bond whose agent cannot be read leaves its chunk to be read again whole', async () => {
+  chain.reset();
+  let refuse = true;
+  const identity = makeFakeIdentityContract({ events: [bondEvent('0xaaa', 105), bondEvent('0xbbb', 110)] });
+  identity.getIdentity = async (did) => {
+    if (did === '0xbbb' && refuse) throw new Error('missing trie node');
+    return identityOf(`0xagent-${did}`);
+  };
+  chain.init(CFG, { provider: makeFakeProvider(120), identityContract: identity, reputationContract: makeFakeReputationContract() });
+  await assert.rejects(() => chain.getRegisteredAgents(), /missing trie node/);
+  assert.equal(chain.knownAgent('0xaaa'), null, 'nothing of the chunk applied');
+  assert.equal(chain.getScanState().lastScannedBlock, null);
+  refuse = false;
+  assert.deepEqual((await chain.getRegisteredAgents()).map((a) => a.didHash), ['0xaaa', '0xbbb']);
+});
+
+test('getRegisteredAgents: a registry with no agent at the block of a bond is refused, not held', async () => {
+  chain.reset();
+  const identity = makeFakeIdentityContract({ events: [bondEvent('0xaaa', 105)], identities: { '0xaaa': { ...identityOf('0x0'), registeredAt: 0n } } });
+  chain.init(CFG, { provider: makeFakeProvider(120), identityContract: identity, reputationContract: makeFakeReputationContract() });
+  await assert.rejects(() => chain.getRegisteredAgents(), /holds no agent 0xaaa at block 105/);
+  assert.equal(chain.knownAgent('0xaaa'), null);
 });
 
 // ---------------------------------------------------------------- didHash derivation --
