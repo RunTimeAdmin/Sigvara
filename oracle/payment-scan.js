@@ -409,7 +409,7 @@ function operatorAt(agent, block) {
 
 /**
  * When each address was first named `agent`'s operator, in ms, by lowercased address: the operator it
- * registered with from the start, since no payment from before the registration is held, and each later one
+ * had at its first bond from the start, since no payment from before the bond counts, and each later one
  * from its OperatorTransferred block's time, or from the start while that time is not known. This is how a
  * payment chain judges a payer (ADR 0009, section 7). Its blocks are not the scored chain's, so a payment
  * there cannot be judged by the operator of its own block: an address that has been the operator stops

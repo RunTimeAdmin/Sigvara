@@ -16,7 +16,7 @@
  *     contract is not, so a payment to an agent registered at a contract is skipped as
  *     `contract_recipient` (see recipientCodeOk).
  *   - When that is asked. Code on this chain is read at the payment's block, and on the scored chain
- *     at the block the agent registered in, so the answer does not depend on when an operator scanned.
+ *     at the block of the agent's first bond, so the answer does not depend on when an operator scanned.
  *   - Registration. A payment made before the agent registered is skipped as
  *     `before_registration`, as on the scored chain, though by the block's time and not its number,
  *     since a payment chain's blocks are not the scored chain's. Otherwise whether it counted would
@@ -24,7 +24,7 @@
  *     Likewise a payment made before the agent's first bond, as `before_bond`, by the bond block's
  *     time (ADR 0013).
  *   - The agent's own money. Nor can a payment be judged by the operator of its block. A payer named the
- *     agent's operator, at registration or by OperatorTransferred, by the payment's time is skipped as
+ *     agent's operator, at its first bond or by a later OperatorTransferred, by the payment's time is skipped as
  *     `self_payment`, and one named later stops counting from the time it was named (eventsAt). Both
  *     depend only on the scored chain's changes up to a time every operator's registry scan has passed.
  *   - Units. Each chain names its own asset and fee unit, and amounts are converted into the
@@ -602,7 +602,7 @@ async function scanChain(chain, deps) {
 
   // The recipient's code on both chains, read for each payment and not for every agent. Two operators
   // scan at different times, so each must ask a question whose answer does not depend on that: on this
-  // chain at the payment's block, on the scored chain at the block the agent registered in. That second
+  // chain at the payment's block, on the scored chain at the block of the agent's first bond. That second
   // answer is one per agent, so it is read once: a flood of payments here must not spend the scored
   // chain's RPC, which scoring needs.
   const codeKey = (c) => `${c.didHash}:${c.blockNumber}`;

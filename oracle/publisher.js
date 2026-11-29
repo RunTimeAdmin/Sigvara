@@ -122,10 +122,10 @@ function createPublisher({ cfg, chain, scanner, reads, signer, state, registry =
     const out = { planned: [], sent: [], skipped: [], blocked: [], readAt };
 
     const linkedNow = new Set();
-    // As the oracle's runLinkScan does: a link log naming a didHash no agent was registered with costs
-    // no read, so anyone setting `sigvara` on many ERC-8004 agents cannot slow the scan. And the scan
-    // reads no further than the registry scan did, so an agent registered after that block is never
-    // taken for one that does not exist. Until the registry scan reaches the run's block, the run
+    // As the oracle's runLinkScan does: a link log naming a didHash that had not bonded by its block
+    // costs no read, so anyone setting `sigvara` on many ERC-8004 agents cannot slow the scan. And the scan
+    // reads no further than the registry scan did, so an agent that bonded after that block is never
+    // taken for one that had not. Until the registry scan reaches the run's block, the run
     // posts nothing, as for a link scan that has not.
     const registered = registry ? await registry.scan() : { known: null, reach: head };
     try {

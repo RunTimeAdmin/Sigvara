@@ -201,7 +201,7 @@ administrators of the staking-core, committee and slasher roles and fails unless
 
 ## SigvaraValidator
 
-Not upgradeable and not deployed yet. Its owner is the publisher's key ([ADR 0014](adr/0014-answer-erc8004-validation-requests.md)). The
+Not upgradeable; on Arc testnet at `0x66A2F051C32CD897082840fe3bae59Df3833c263`. Its owner is the publisher's key ([ADR 0014](adr/0014-answer-erc8004-validation-requests.md)). The
 constructor checks that the Validation Registry is bound to the Identity Registry it is given (`RegistryMismatch`).
 
 | Function | Caller | Guard | Requires | Effect |

@@ -39,7 +39,7 @@ fails at the fee-estimation step, retry with `--legacy`.
 **Explorer verification.** Every Arc testnet contract, each proxy and the implementation
 behind it, is source-verified on [explorer.testnet.arc.io](https://explorer.testnet.arc.io), and
 each is reproduced byte for byte by a build of the commit `deployments/5042002.json` names
-(`bytecode.reproducedAt`, tagged `arc-testnet-2026-11-24`). See [Verifying the deployed code](#verifying-the-deployed-code)
+(`bytecode.reproducedAt`, tagged `arc-testnet-2026-11-29`). See [Verifying the deployed code](#verifying-the-deployed-code)
 below. Do not add `[etherscan]` entries for `5042` / `5042002` to `foundry.toml` until Foundry
 ships chain metadata for Arc; unknown chain IDs break `forge script`.
 
@@ -700,15 +700,15 @@ cast storage <proxy> 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505
 Anyone can check that the code on chain is this repository's, without trusting the explorer:
 
 ```bash
-git checkout arc-testnet-2026-11-24
+git checkout arc-testnet-2026-11-29
 sh scripts/fetch-deps.sh && forge build
 node scripts/check-bytecode.mjs
 ```
 
-`check-bytecode.mjs` reads each proxy, the implementation it runs, the SVR token and the reader (`0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`) from the
+`check-bytecode.mjs` reads each proxy, the implementation it runs, the SVR token, the reader (`0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`) and the validator (`0x66A2F051C32CD897082840fe3bae59Df3833c263`) from the
 chain, blanks the immutables (a UUPS implementation stores its own address in one), and compares
-the rest with the build, byte for byte, source metadata included. On 24 November 2026, after the
-staking upgrade and the new reader, all ten matched the build of `4e8c56b`, tagged `arc-testnet-2026-11-24`. Build in an ordinary checkout: a `lib/` that is a symlink or
+the rest with the build, byte for byte, source metadata included. On 29 November 2026, after the
+validator was deployed, all eleven matched the build of `cca67e9`, tagged `arc-testnet-2026-11-29`. Build in an ordinary checkout: a `lib/` that is a symlink or
 junction changes the source paths solc records, and with them the metadata hash. CI runs the
 same check after every build; when main's sources have moved on since the recorded commit, a
 mismatch is expected and reported as such.
