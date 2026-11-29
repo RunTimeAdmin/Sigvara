@@ -21,12 +21,12 @@ one to trust when this table has gone stale.
 
 | Service | Host | Commit | Since (UTC) |
 |---|---|---|---|
-| Primary oracle | `archipelago-standby` | `ab89294` | 22 November, 16:17 |
-| Checker | `packrai-vps` | `ab89294` | 22 November, 16:17 |
+| Primary oracle | `archipelago-standby` | `6c37c31` | 29 November, 20:34 |
+| Checker | `packrai-vps` | `6c37c31` | 29 November, 20:33 |
 | Event index | `archipelago-standby` | `b95f0aa` | 5 November, 13:31 |
 | Watcher | a third host | `8f7b6bc` | 17 November, 19:38 |
 | Policy signer | `packrai-vps` | `93c244b` | 29 November, 02:37 |
-| ERC-8004 publisher | `archipelago-standby` | `6ca8167` | 29 November, 05:19 |
+| ERC-8004 publisher | `archipelago-standby` | `6c37c31` | 29 November, 20:34 |
 | Slash keepers | `archipelago-standby`, `packrai-vps` | `21e3907` | 29 November, 04:02 |
 
 Open items are listed in the [launch checklist](launch-checklist.md#where-this-stands).

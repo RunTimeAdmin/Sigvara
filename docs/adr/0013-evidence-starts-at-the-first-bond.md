@@ -9,7 +9,10 @@ Arc testnet operators have run `31ad9bc` since 16 November 2026, 19:20 UTC. Thei
 46 bonded, the demo agent among them, and neither held a credit from before its agent's first bond (2,582 payments
 each). Code references in sections 1 and 3 are to main at `9be7aa7`, before the build. Section 8 (29 November 2026)
 holds nothing for an agent before its first bond: it replaces section 3, B.2's record of a registration that never
-bonded and the link scan's list of every registration, and closes section 6's first bullet.
+bonded and the link scan's list of every registration, and closes section 6's first bullet. It is live on both Arc
+testnet operators and the ERC-8004 publisher since 29 November 2026, 20:34 UTC (`6c37c31`). Each operator reports
+45 bonded agents and 5,490 payment events on `/health`, the publisher holds its 48 agents, each from its first bond,
+and node's heap limit on both operators is now 688 MB.
 
 ## 1. Context
 
