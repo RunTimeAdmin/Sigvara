@@ -80,7 +80,7 @@ const ALERT_AGAIN_MS = 24 * 3600 * 1000;
  *   signer   address() (null when it does not answer), send(kind, agentId, args) -> tx hash.
  *            Unused in shadow mode, which needs none.
  *   state    get(), set(state), persist()
- *   registry scan() -> { known, reach }: the didHashes of the agents registered up to block `reach`,
+ *   registry scan() -> { known, reach }: known(didHash, block), whether the agent had bonded by a block, up to `reach`,
  *            read as the oracle reads them. It does not throw: a failed read leaves `reach` where it
  *            got to. Without it, every link log is checked, as before.
  *   pause    waited between two windows of reputation events (400 ms by default)
