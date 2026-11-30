@@ -82,6 +82,9 @@ been used for tests by hand. Read [the results](#results-of-the-first-batch) aga
 | 11 November | 10 | Both operators take failures that payers report (`PAYER_OUTCOMES=both`, [ADR 0011](adr/0011-who-rules-negative-outcomes.md)) | None for this batch: its customers sign only delivered jobs |
 | 16 November | 15 | Evidence starts at an agent's first bond ([ADR 0013](adr/0013-evidence-starts-at-the-first-bond.md)) | None for this batch: every agent bonded within 17 seconds of registering, before its first payment |
 
+Run days in this table count from 1, as the site's day counter does. Elsewhere on this page days count
+from 0, as the plan does.
+
 ### Base Sepolia, from 7 November
 
 Both operators now also count payments that settle on Base Sepolia
@@ -199,24 +202,26 @@ still holds its 1,000 SVR bond; the two slashed ring agents hold none.
 The factor figures below are the primary's `/score` breakdown, read at about 19:00 UTC.
 
 - **Delivery does not show while customers sign only delivered jobs.** The two mediocre agents, which
-  delivered about 70% of their jobs, scored 51, the same as the steady agents: every outcome they got
-  said delivered, so their success factor read 13 like a steady agent's. Recorded failures, which the
-  [second batch](#batch-2) sends, are meant to tell them apart; its results will say whether they do.
-- **Fewer jobs does show.** The failing agents had 11 and 16 customers over the run but were paid only
-  65 and 97 times, against 166 to 390 for the other agents that started on day 0. One was last paid on
-  20 November, and its age factor, which follows paid activity, fell to 11. They ended at 32 and 36,
-  with fee factors of 5 and 7 out of 20.
-- **Starting later costs tenure.** The age factor read 12, 11, 10 and 8 for the agents that started
-  on days 7, 10, 14 and 18, against 13 for the steady and mediocre agents from day 0. The two late
-  steady agents ended at 50 and 48; the two late mediocre ones fell to 35 and 27, mostly on volume,
-  with fee factors of 7 and 4.
-- **The ring's money bought no extra score, and its score did not set it apart.** Its six wallets paid
-  the unslashed ring agent 23,261 SVR, three to five times a steady-a or steady-b agent's 4,593 to
-  7,592. Its fee factor sat at the 20-point maximum, the same as the mediocre agents' on about 2,600
-  SVR, and the per-payer cap counted its outcomes as six customers': a success factor of 12, like the
-  steady agents with seven. Its spendable score read 49 while its tenure caught up from day 3, and the
-  oracle computed 50, level with the steady agents. The two slashes, planned from the start, are what
-  removed the other two ring agents.
+  delivered about 70% of their jobs, scored 51, as high as any steady agent: every outcome they got
+  said delivered, so their success factor read 13, as high as any steady agent's. Recorded failures,
+  which the [second batch](#batch-2) sends, are meant to tell them apart; its results will say
+  whether they do.
+- **Fewer jobs do show.** The failing agents had 11 and 16 customers over the run but were paid only
+  65 and 97 times, against 166 to 390 for the other agents that started on day 0. One was last paid
+  on 20 November, and its age factor, which follows paid activity, fell to 11. They ended at 32 and
+  36, with fee factors of 5 and 7 out of 20.
+- **Starting later costs tenure.** The age factor, which measures it, read 12, 11, 10 and 8 for the
+  agents that started on days 7, 10, 14 and 18, against 13 for the steady and mediocre agents from
+  day 0. The two late steady agents ended at 50 and 48; the two late mediocre ones fell to 35 and 27,
+  mostly on volume, with fee factors of 7 and 4.
+- **The ring's money bought no extra score, and its score did not set it apart.** Its six wallets
+  paid the unslashed ring agent 23,261 SVR, three to five times a steady-a or steady-b agent's 4,593
+  to 7,592. Its fee factor sat at the 20-point maximum, the same as the mediocre agents' on about
+  2,600 SVR, and the per-payer cap counted its outcomes as six customers': a success factor of 12,
+  like the steady agents with seven. Its spendable score read 49 while its age factor caught up from
+  day 3, and the oracle computed 50, level with the two seven-customer steady agents and a point
+  below the rest. The two slashes, planned from the start, are what removed the other two ring
+  agents.
 - **The two operators agreed for all 28 days**, down to the evidence root of every agent.
 
 These are simulated agents paying each other in test tokens. They show the mechanics working, and
@@ -379,10 +384,10 @@ node src/run.mjs loop
 - `tick` carries out the current hour; `loop` ticks every five minutes until the 28 days are up,
   then stops by itself.
 - While the pause file exists, nothing is sent.
-- State records every action it has taken, so a restart never repeats a recorded one. A payment is
-  recorded once its transfer is sent, so a send that fails after the transaction reached the chain is
-  sent again: that happened twice in the first batch. Setup is retried until it succeeds; a job
-  belongs to its hour and is skipped, not made up, if that hour passes.
+- State records each action once it completes, so a restart never repeats a recorded one. A payment is
+  recorded when its transfer call returns, so one whose call failed after the transaction reached the
+  chain can be sent again within its hour: that happened twice in the first batch. Setup is retried
+  until it succeeds; a job belongs to its hour and is skipped, not made up, if that hour passes.
 - The treasury pays for gas. The month needs about 15 USDC of testnet gas, from
   [Circle's faucet](https://faucet.circle.com). SVR comes from the token's own faucet.
 
