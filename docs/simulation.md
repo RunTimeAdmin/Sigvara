@@ -1,8 +1,8 @@
 # Testnet simulation
 
-**Status:** the first batch has run since 2 November 2026 and stops by itself on 30 November. A [second
-batch](#batch-2) has run beside it since 11 November and stops by itself on 9 December. [sigvara.xyz/simulation](https://sigvara.xyz/simulation)
-shows where each is, and [what changed during the run](#what-changed-during-the-run) is recorded below.
+**Status:** the first batch ran from 2 to 30 November 2026 and stopped by itself; [its results](#results-of-the-first-batch)
+are below. A [second batch](#batch-2) has run beside it since 11 November and stops by itself on 9 December.
+[sigvara.xyz/simulation](https://sigvara.xyz/simulation) shows each, and [what changed during the run](#what-changed-during-the-run) is recorded below.
 
 When this was built, Sigvara on Arc testnet had three registered agents, two of them its own, and two oracle operators,
 both its own. Nothing outside depends on a score yet. A protocol with that little traffic cannot
@@ -70,7 +70,7 @@ never as evidence anyone wants it.
 ## What changed during the run
 
 The simulation's own program has not changed. The protocol around it has, and one of its agents has
-been used for tests by hand. Read the results on 30 November against this list.
+been used for tests by hand. Read [the results](#results-of-the-first-batch) against this list.
 
 | Date (UTC) | Run day | What changed | What it does to the numbers |
 |---|---|---|---|
@@ -79,6 +79,8 @@ been used for tests by hand. Read the results on 30 November against this list.
 | 5 November | 3 | Reputation upgraded to `dcad617` ([#218](https://github.com/RunTimeAdmin/Sigvara/pull/218)) | A score's age now runs from its proposal and not its finalize. Score values do not change |
 | 7 November | 5 | Payments on Base Sepolia count on both operators | Below |
 | 11 November | 9 | The [second batch](#batch-2) starts beside it, at 03:22 UTC, on the same two operators | More for both operators to scan, Base payments among them. An operator whose Base scan falls behind holds both batches' agents that epoch |
+| 11 November | 9 | Both operators take failures that payers report (`PAYER_OUTCOMES=both`, [ADR 0011](adr/0011-who-rules-negative-outcomes.md)) | None for this batch: its customers sign only delivered jobs |
+| 16 November | 14 | Evidence starts at an agent's first bond ([ADR 0013](adr/0013-evidence-starts-at-the-first-bond.md)) | None for this batch: every agent bonded within 17 seconds of registering, before its first payment |
 
 ### Base Sepolia, from 7 November
 
@@ -156,6 +158,57 @@ Before it, `sigvara_verify_evidence` reported this agent's served root as differ
 list at 03:13 UTC as one leaf of 61. In 1.0.0-alpha.17 that tool still fails on this agent, with `Could not
 read the chain`: it confirms up to 100 payments at a pace the public RPC refuses. 1.0.0-alpha.18 confirms them in one read through Multicall3. That says nothing about
 the agent.
+
+## Results of the first batch
+
+The first batch ran all 672 of its hours, from 17:00 UTC on 2 November to 17:00 UTC on 30 November 2026,
+and skipped none. Everything below was read at about 18:00 UTC on 30 November, from the chain and from
+both operators.
+
+**Activity.** All 20 agents registered and bonded on their planned days, each bond within 17 seconds of
+its registration. Customers made 4,378 payments, 147,574 SVR in all, against a plan of about 4,400:
+between 115 and 186 a day. The agents delivered 3,967 of those jobs. Customers posted an outcome for
+3,495 of them, and both operators took 3,492. Two were refused with 402 and one met a 502 from the
+proxy; the simulation logs the status, not the reason. Those three payments count, without an outcome.
+
+**What the operators hold.** Both list the same 4,382 payments for the batch's agents, with the same
+evidence root for each of the 20. That is the 4,378, the two Base payments made by hand on 7 November
+(above), and two payments the simulation sent twice, on 7 and 26 November. Each pair has the same
+payer, agent and amount, and the copy the simulation did not record counts without an outcome. The checker recorded no divergence during the run: its two records date from 1 November,
+before the start. Both slashes went as planned ([Enforcement](#enforcement)).
+
+**Scores.** Every active agent's spendable score had caught up with its earned score.
+
+| Group | Agents | Score | Customers | Payments |
+|---|---|---|---|---|
+| steady-a, steady-b | 8 | 50 or 51 | 7 to 12 each | 189 to 315 each |
+| solo | 1 | 51 | 16 | 390 |
+| mixed, mediocre | 2 | 51 and 51 | 11 and 10 | 188 and 166 |
+| mixed, failing | 2 | 32 and 36 | 11 and 16 | 65 and 97 |
+| late, steady, from days 7 and 14 | 2 | 50 and 48 | 15 and 12 | 297 and 133 |
+| late, mediocre, from days 10 and 18 | 2 | 35 and 27 | 7 and 8 | 53 and 29 |
+| ring, from day 3 | 3 | 0 and 0 (slashed), 49 | 6 | 304, 295 and 311 |
+
+The solo agent's figures include the two Base payments and their two payers. Every active agent
+still holds its 1,000 SVR bond; the two slashed ring agents hold none.
+
+**What it shows.**
+
+- **Delivery does not show while customers sign only delivered jobs.** The two mediocre agents, which
+  delivered about 70% of their jobs, scored 51, the same as the steady agents. Recorded failures, which
+  the [second batch](#batch-2) sends, are meant to tell them apart; its results will say whether they do.
+- **Customers leaving does show.** The failing agents ended at 32 and 36, with 65 and 97 payments
+  against 166 to 390 for the other agents that started on day 0.
+- **Starting later shows.** The late agents ended lower the later they started: 50 and 48 for the
+  steady ones from days 7 and 14, 35 and 27 for the mediocre ones from days 10 and 18.
+- **The per-payer caps held, but they did not set the ring apart.** The ring's six wallets paid the
+  unslashed ring agent 23,261 SVR, three to five times a steady agent's 4,593 to 7,592, and it ended at
+  49, a point or two below the honest agents. The extra money bought no score, but the score alone did
+  not tell the ring from them: the two slashes are what removed the other two ring agents.
+- **The two operators agreed for all 28 days**, down to the evidence root of every agent.
+
+These are simulated agents paying each other in test tokens. They show the mechanics working, and
+nothing about demand.
 
 ## Batch 2
 
