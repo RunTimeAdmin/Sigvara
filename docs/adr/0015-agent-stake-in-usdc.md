@@ -172,9 +172,9 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
      the old contract, and the committee's `SLASHING_COMMITTEE_ROLE` moves to the new contract, so nothing filed
      on the old one can change an agent's standing. `SigvaraIdentity.setStakeView` points at the new contract, and
      a Reader that reads it is deployed.
-   - The oracle resolves the stake view once per process and reads reviewers' bonds through it at past blocks
-     (`oracle/chain.js:662`, `:780-783`). Before the switch it is changed to read the view in effect at the block
-     it asks about, and the operators restart after the switch.
+   - The oracle resolved the stake view once per process and read reviewers' bonds through it at past blocks. It
+     now reads the view in effect at the block it asks about and follows a repointing from the identity registry's
+     `StakeViewSet` log, so the operators run that version before the switch and need no restart after it.
    - The operators, keepers and SDK move to the new contract with every published address, and agents bond again.
      Every file that names the old address changes in the same step, except records of past runs: tests, compose
      files and scripts, the examples in `README.md` and `packages/sdk/README.md`, the quickstart and testnet docs,

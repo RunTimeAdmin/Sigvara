@@ -857,7 +857,9 @@ minutes later).
 repoints the identity registry, or before `STAKING_CORE_ROLE` is revoked from the staking contract. A
 dropped proposal reinstates its agent only if that stake view says it is bonded, and every drop and every
 execution calls the identity registry with that role. Without the role they revert, and the bond stays
-frozen until the wiring is restored.
+frozen until the wiring is restored. The oracle follows a repointing from the identity registry's
+`StakeViewSet` log: the epoch that reads it reads every agent's bond again, and a reviewer's bond at a past
+snapshot is read through the view that block had.
 
 **Stopping them.** Set `KEEPER_MODE=shadow` in `.env` on each host and run `docker compose up -d`. They
 then read and send nothing. `retrying in` in the log is normal: public RPCs refuse a burst of reads, so

@@ -632,9 +632,9 @@ roles, and administers `UPGRADER_ROLE`), and the timelocked role grants describe
 apply to a fresh deployment, not to the testnet.
 `node scripts/record-implementations.mjs --check` shows what is live.
 
-**Test coverage**, as of 29 November 2026 (contracts 1 December): 842 contract tests across 37 Foundry test files
+**Test coverage**, as of 29 November 2026 (contracts and oracle 1 December): 842 contract tests across 37 Foundry test files
 including fuzz and invariant tests (the two slash drill suites and the validator's suite fork Arc testnet themselves, and
-the twelve in `SplitAuthorityFork` skip without `--fork-url`), 1681 oracle tests and 409 in the SDK (9 skip
+the twelve in `SplitAuthorityFork` skip without `--fork-url`), 1684 oracle tests and 409 in the SDK (9 skip
 outside CI and without a live deployment; every test that runs passes). CI runs Foundry, the oracle and
 SDK suites, and Slither static analysis on every push, plus a documentation check that
 fails when the site states something the contracts do not.
