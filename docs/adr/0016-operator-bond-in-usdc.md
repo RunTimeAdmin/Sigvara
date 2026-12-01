@@ -167,7 +167,7 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
 2. **The 5,000,000 SVR.** The deployer sends it to the treasury timelock, and token.md publishes the transfer.
 3. **A rehearsal.** The Arc testnet rehearsal in step 2 of ADR 0015's rollout deploys the bond registry on testnet
    USDC too. It states `ORACLE_BOND_AMOUNT` in USDC's 6 decimals, since the script's default is written for 18
-   (`script/DeployOracleBond.s.sol:50`).
+   (`script/DeployOracleBond.s.sol:50`). Run on 1 December 2026: [usdc-rehearsal.md](../usdc-rehearsal.md).
 4. **Mainnet.** The bond registry deploys with USDC, as in section 4.
 5. **Arc testnet**, with step 4 of ADR 0015's rollout. The steps go in the [operations
    runbook](../operations-runbook.md) first.
