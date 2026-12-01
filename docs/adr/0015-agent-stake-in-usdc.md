@@ -2,8 +2,9 @@
 
 **Status:** Proposed · 2026-12-01. If accepted, it amends decision 11 of
 [ADR 0005](0005-governance-and-emergency-powers.md), A3 and the repayment paragraph of
-[ADR 0010](0010-what-can-be-slashed.md), and the fifth use in the [treasury policy](../token.md#treasury-policy).
-The documents in section 7 change with it. It changes no contract. Code references are to main at `ee81e9d`.
+[ADR 0010](0010-what-can-be-slashed.md), and in the [treasury policy](../token.md#treasury-policy) the fifth use
+and the rule that holds treasury USDC. The documents in section 7 change with it. It changes no contract. Code
+references are to main at `ee81e9d`.
 
 ## 1. Context
 
@@ -49,9 +50,9 @@ how USDC transfers appear on both networks.
 
 - **No contract reads a price.** Nothing in `src/` does, and a price read from a pool can be moved in the same
   transaction that reads it.
-- **Nobody profits from a slash.** The committee takes no share
-  ([ADR 0007](0007-no-slash-share-for-the-committee.md)), and no part of an agent's slash reaches the treasury, so
-  the team, which controls the treasury, gains nothing from one either.
+- **Neither the committee nor the team profits from a slash.** The committee takes no share
+  ([ADR 0007](0007-no-slash-share-for-the-committee.md)), and no part of an agent's slash reaches the treasury,
+  which the team controls.
 - **A deposit books what arrived.** `depositStake` measures the balance change (`src/SigvaraStaking.sol:351-353`),
   and the token must not rebase ([token.md](../token.md#what-the-staking-contract-requires-of-a-bond-token)).
 - **`isTrusted` counts active stake only**, so an amount queued for withdrawal never counts toward `minBond`.
@@ -77,8 +78,8 @@ price, and the staking contract already takes its token at `initialize`.
 2. **`minimumStake` is 5 USDC** (`5000000`). It is a gate, not cover. A thousand identities lock 5,000 USDC between
    them, and an operator that holds USDC for gas can meet it without a swap. A consumer that wants more for a job
    asks for it with `minBond`.
-3. **A slash still credits 25% to the victim and sends 75% to `0xdead`.** The code does not change. No key can
-   move USDC from `0xdead`. That does not reduce USDC's supply, but nobody gets the 75% back, and that is
+3. **A slash still credits 25% to the victim and sends 75% to `0xdead`.** The code does not change. No one holds
+   a key to `0xdead`. Sending USDC there does not reduce USDC's supply, but nobody gets the 75% back, and that is
    deliberate: paying it to the treasury would make the team the beneficiary of slashes, and paying more to the
    victim would raise the reward for a false claim that succeeds.
 4. **`minBond` is in USDC's units on mainnet.** `50000000` asks for 50 USDC. A `minBond` written for an 18-decimal
@@ -87,9 +88,11 @@ price, and the staking contract already takes its token at `initialize`.
    settled, both in USDC.** The 30-day average no longer applies to the stake.
 6. **A wrongful slash is repaid in USDC.** The treasury policy's fifth use returns what a slash took, never more,
    from treasury SVR ([token.md](../token.md#treasury-policy)). A slash of a USDC stake takes USDC, so the repayment
-   comes from the treasury's USDC, which is otherwise held until a buyback schedule is published, and the cap needs
-   no price. The rest of that rule stays: it follows a published finding, it is not owed, and it never goes to a
-   team-operated agent or oracle operator.
+   comes from the treasury's USDC and the cap needs no price. The policy holds treasury USDC unspent until a
+   buyback schedule is published, so this repayment becomes the one exception to that hold, and it leaves the list
+   of what treasury SVR pays for. The rest of the fifth use stays: it follows a published finding, it is not owed,
+   it never goes to a team-operated agent or oracle operator, and it is disclosed like every other treasury
+   movement.
 7. **The operator bond stays in SVR**, with the reviews token.md fixes for it: before the mainnet registries are
    deployed and before an operator run by another party is admitted
    ([token.md](../token.md#when-these-get-revisited)). Epoch fees are not deployed at launch and are not part of
@@ -104,61 +107,78 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
 
 - **The gate keeps its value.** 5 USDC stays 5 USDC whatever SVR does, and a consumer compares `minBond` with a job
   directly.
-- **One token for an operator.** It bonds in the token it already pays gas in.
+- **One token for an agent's operator.** It bonds in the token it already pays gas in.
 - **A3 needs no price** on mainnet.
 - **Circle can freeze USDC.** Circle's USDC contracts refuse transfers from or to a blocklisted address. How that
-  applies to Arc's native balance is not checked here. If `SigvaraStaking` were frozen, no withdrawal, claim or
-  slash could move, and both `executeSlash` and an upheld dispute (`src/SigvaraStaking.sol:606`) would revert at
-  the transfer to `0xdead` (`:797`). If an operator were frozen, it could not withdraw and its stake could still be
-  slashed. While it can still send transactions, it could also hand the agent, its stake and any queued withdrawal
-  to another operator (`src/SigvaraIdentity.sol:412`, `:448`). If a victim were frozen, only its own claim would
-  fail, since victims pull their share (`claimSlashProceeds`, `src/SigvaraStaking.sol:805`). SVR has no blocklist
+  applies to Arc's native balance is not checked here. If `SigvaraStaking` were frozen, no deposit, withdrawal,
+  claim or slash could move, and both `executeSlash` and an upheld dispute (`src/SigvaraStaking.sol:606`) would
+  revert at the transfer to `0xdead` (`:797`). If an operator were frozen, it could not withdraw and its stake
+  could still be slashed. While it can still send transactions, it could also hand the agent, its stake and any
+  queued withdrawal to another operator, if the agent is bonded at the minimum and no slash is pending against it
+  (`src/SigvaraIdentity.sol:412`, `:448-457`). If a victim were frozen, only its own claim would fail, since
+  victims pull their share (`claimSlashProceeds`, `src/SigvaraStaking.sol:805`). SVR has no blocklist
   ([token.md](../token.md#contract)). On Arc, USDC is also the gas token, so the protocol cannot run without it in
   any case.
-- **Slashed USDC stays at `0xdead`.** Nobody can spend it, though USDC's supply does not fall.
+- **Slashed USDC stays at `0xdead`.** No one holds a key to spend it, though USDC's supply does not fall.
 - **Two units on mainnet.** Stakes are in 6 decimals and operator bonds in 18. Anything that formats an amount uses
-  the decimals of the token it came from.
+  the decimals of the token it came from. The staking contract keeps its names, so its `svrToken()` getter returns
+  USDC's address.
 - **SVR is no longer what agents bond.** It stays the operator bond and the epoch fee token, and the staking rewards
   programme still pays bonded agents and operators in treasury SVR ([token.md](../token.md#staking-rewards)).
-- **Reversing it.** Before the mainnet registries deploy, reversing this is a documentation change. After, the
-  token is fixed at `initialize`, so a change means a new staking deployment, wired as in step 4 of section 7, and
+- **Reversing it.** Before the mainnet registries deploy, reversing this means reverting the step 1 change in
+  section 7. After, the token is fixed at `initialize`, so a change means a new staking deployment, wired as in
+  step 4 but through the timelock ([ADR 0005](0005-governance-and-emergency-powers.md), decisions 1 and 8), and
   every agent bonding again.
 
 ## 6. What this does not do
 
 - It changes no contract.
 - It does not change the operator bond, the epoch fee or SVR's supply. In the treasury policy it changes only the
-  fifth use (section 4, item 6).
+  fifth use and the hold on treasury USDC (section 4, item 6).
 - It does not make the stake cover for a payer's loss. A slash at the minimum stake credits the victim 1.25 USDC.
   Per-job assurance stays with `minBond`.
 - It does not change the staking rewards rules, which pay agents that hold at least `minimumStake` from treasury
-  SVR.
+  SVR. An agent then qualifies with 5 USDC instead of 10,000 SVR, so a rate published per agent, rather than per
+  unit staked, would reward a flood of minimum stakes.
 - It does not move Arc testnet before step 4 of section 7.
 
 ## 7. Rollout
 
 1. **On acceptance, in one change.**
-   - `script/Deploy.s.sol` takes the stake token from its own variable and records it under its own artifact key,
-     and on chain 5042 it requires USDC and at least 5 USDC in place of its 18-decimal check, with its tests.
-     `script/DeployOracleBond.s.sol` keeps SVR. `scripts/check-mainnet.sh` and `scripts/check-bytecode.mjs`,
-     which expect one token for both contracts today, check each against its own, and `scripts/check-docs.mjs`
-     reads the new unit.
+   - `script/Deploy.s.sol` takes the stake token from its own variable and records it under its own artifact key.
+     On chain 5042 it requires USDC in place of its 18-decimal check, and a minimum stake of at least 5 USDC and
+     under a ceiling, so that an amount written in 18 decimals is refused. Its tests change with it, and so do the
+     mutations of its floors (`scripts/mutation/mutate-p4-floors.sh`). `script/DeployOracleBond.s.sol` keeps SVR.
+     `scripts/check-mainnet.sh`, which today expects SVR in staking as in the oracle bond and the epoch fees
+     (`:107`, `:156`, `:174`) and a minimum of 10,000 tokens (`:39`), checks staking against USDC and the new
+     minimum, and `scripts/check-docs.mjs` reads the new unit.
    - Every description of the mainnet stake changes with it: `docs/token.md`, including the treasury policy's
-     fifth use, section 6 of the whitepaper, decision 11 of ADR 0005, A3 and the repayment paragraph of ADR 0010,
-     the launch checklist, `docs/arc.md`, `docs/integration.md`, the overview and roadmap rows that put mainnet
-     bonds in SVR, the site's token and terms pages, the SDK's note on stake units, the wiki, and any other place
-     a search for the mainnet stake finds.
+     fifth use and its hold on treasury USDC, section 6 of the whitepaper, decision 11 of ADR 0005, A3 and the
+     repayment paragraph of ADR 0010, the README's line on the bond token, the launch checklist, `docs/arc.md`,
+     `docs/integration.md`, the overview and roadmap rows that put mainnet bonds in SVR, the site's token and
+     terms pages, the SDK's note on stake units, the wiki, and any other place a search for the mainnet stake
+     finds.
 2. **A rehearsal.** Before mainnet, the deployment runs once on Arc testnet with testnet USDC as the stake token,
-   to check the 6-decimal amounts end to end.
+   from a separate checkout so that the live testnet artifact is not replaced, to check the 6-decimal amounts end
+   to end.
 3. **Mainnet.** The registries deploy with USDC as the stake token, as in section 4.
-4. **Arc testnet.** After the simulation run that ends on 9 December 2026, testnet gets a new `SigvaraStaking` on
-   testnet USDC. Every Pending or Disputed slash on the old one is resolved first
-   (`src/SigvaraIdentity.sol:533-537`). Then identity and the reputation registry grant the new contract
-   `STAKING_CORE_ROLE` (`src/SigvaraIdentity.sol:38`, `src/SigvaraReputation.sol:87`), the committee gets
-   `SLASHING_COMMITTEE_ROLE` on it, `SigvaraIdentity.setStakeView` points at it, a Reader that reads it is
-   deployed, the operators, keepers and SDK switch to it along with every published address, and agents bond
-   again. The testnet descriptions and tools change in the same step: the README's example, the quickstart and
-   testnet docs, and the site's testnet pages and scripts, which from then on format a stake in its token's own
-   decimals. The steps go in the [operations runbook](../operations-runbook.md) first. Until this step, testnet
-   stakes stay in the faucet token's 18 decimals, so a `minBond` written for mainnet asks almost nothing there.
-   Testnet scores payments in the faucet token, so there A3 keeps only the three-payer test.
+4. **Arc testnet**, after the simulation run that ends on 9 December 2026. The steps go in the
+   [operations runbook](../operations-runbook.md) first.
+   - Every Pending or Disputed slash on the old `SigvaraStaking` is resolved (`src/SigvaraIdentity.sol:533-537`).
+   - A new `SigvaraStaking` is deployed on testnet USDC. Identity and the reputation registry grant it
+     `STAKING_CORE_ROLE` (`src/SigvaraIdentity.sol:38`, `src/SigvaraReputation.sol:87`) and revoke that role from
+     the old contract, and the committee's `SLASHING_COMMITTEE_ROLE` moves to the new contract, so nothing filed
+     on the old one can change an agent's standing. `SigvaraIdentity.setStakeView` points at the new contract, and
+     a Reader that reads it is deployed.
+   - The oracle resolves the stake view once per process and reads reviewers' bonds through it at past blocks
+     (`oracle/chain.js:662`, `:780-783`). Before the switch it is changed to read the view in effect at the block
+     it asks about, and the operators restart after the switch.
+   - The operators, keepers and SDK move to the new contract with every published address, and agents bond again.
+     Every file that names the old address changes in the same step, except records of past runs: tests, compose
+     files and scripts, the examples in `README.md` and `packages/sdk/README.md`, the quickstart and testnet docs,
+     and the site's testnet pages and scripts, which from then on format a stake in its token's own decimals.
+   - Until this step the testnet stake token is the faucet token, with 18 decimals and no price. A `minBond`
+     written for mainnet asks almost nothing there, and A3 keeps only the three-payer test
+     ([ADR 0010](0010-what-can-be-slashed.md)). After it, A3's single-loss test applies on testnet to a loss paid
+     in USDC, such as one on Base Sepolia, and ADR 0010's sentence on testnet changes with it. A loss paid in the
+     faucet token still has no price.
