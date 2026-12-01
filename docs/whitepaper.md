@@ -370,7 +370,7 @@ the thing it claims to replace.
   entry. The primary proposes and finalizes the scores. The checker finalizes, or fills an empty slot,
   only once the primary is `CHECKER_GRACE_MINUTES` late, since nothing recomputes its own proposals (until 3 November 2026 it did not wait, and proposed 35 of the first 262 scores, none of them recomputed), and can record a disagreement but not
   reject one. Both operators are run by the same party. You are trusting fewer unobserved
-  steps, not fewer people.
+  steps, not fewer people. The same party controls where a slashed operator bond goes (the treasury on mainnet, a team key on testnet), so slashing one of its operators would move SVR between its own accounts. The bond deters only an operator run by someone else. None has been admitted, and until one is, the defences are the ones above.
 - **The slashing committee.** It can reject any pending proposal and propose slashes. On
   testnet it is a single EOA. On mainnet it must be a multisig, and that is a stated
   precondition for mainnet, not an aspiration.
@@ -572,10 +572,10 @@ The testnet bond was raised from 1,000 to 25,000 on 20 September 2026. The fauce
 10,000 per address per day, so a 1,000 bond was a tenth of one free claim and bonded
 nothing. Section 10 shows how to check every figure here against the chain.
 
-Both are denominated in SVR rather than pegged to a currency. A bond fixed in SVR tracks
-the payoff from attacking the protocol, because both follow the same value. Governance
-reviews them when a single attested settlement exceeds 20% of the bond's market value,
-when active agents pass 250, or when SVR's 30-day average moves threefold, and at minimum
+Both are denominated in SVR rather than pegged to a currency. For the operator bond that is the point: a bond fixed in SVR tracks
+the payoff from attacking the protocol, because both follow the same value. The argument does not hold for the agent stake: a payer who loses USDC to an agent that is then slashed has lost the same amount whatever SVR is worth, while the quarter of the stake paid to the payer named as victim moves with SVR. The stake gates who is scored, and it is not cover for that loss ([token.md](token.md#why-these-are-denominated-in-svr-not-dollars)). Governance
+reviews both before the mainnet registries are deployed and before an operator run by another party is admitted. It also reviews them when a single attested settlement exceeds 20% of the operator bond's market value,
+when active agents pass 250, or when SVR's 30-day average ([token.md](token.md#when-these-get-revisited)) moves threefold, and at minimum
 every two quarters.
 
 The testnet token is a separate contract with a public faucet. It carries the SVR name

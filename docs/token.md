@@ -211,6 +211,21 @@ and more to lose. A dollar peg would sever that link and would need governance t
 it. The trade is that a price collapse makes the bond cheap, but it also makes corrupting
 the protocol worth less, so the two move together in both directions.
 
+That argument is for the operator bond. It does not carry over to the agent stake. When a
+stake is slashed for theft or non-delivery under [ADR 0010](adr/0010-what-can-be-slashed.md),
+the payer's loss is in USDC and is the same size whatever SVR is worth. The payer named as
+victim receives a quarter of the slashed stake, the rest is burned, and that quarter is worth
+less when SVR falls. So the stake is not cover for a payer's loss. It is in SVR because the
+protocol deploys both registries with one bond token, and what it is worth as a gate is part
+of the review below.
+
+A consumer that gates a paid job on `isTrusted(agent, minScore, minBond)` should compare the
+job with what `minBond` is worth at the time. `minBond` is the least the agent has at stake
+when the consumer checks. An agent that holds only that much and is paid more for a job it
+does not deliver keeps more than a slash would take. Under ADR 0010 a single unrefunded loss
+is slashable on its own only if it is at least a quarter of the agent's stake when the
+payment settled. No Sigvara contract reads SVR's price, so this comparison happens off chain.
+
 ### When these get revisited
 
 Governance reviews both figures when any of the following first becomes true, and at
@@ -224,6 +239,22 @@ minimum once every two quarters regardless:
 - **SVR's 30-day average moves more than 3x since the last review**, in either
   direction. Secondary, since the SVR denomination already tracks this, but a large move
   is worth a look rather than an assumption.
+
+Two reviews are also fixed in advance: one before the mainnet registries are deployed,
+because ordinary settlements may meet the first trigger from the start, and one before an
+operator run by another party is admitted. Until such an operator is admitted, the team runs
+every operator, and on mainnet a slashed operator bond goes to the treasury, which the team
+also controls. Slashing a team operator moves SVR between the team's own accounts, so the
+deterrent described above applies only to an operator run by another party. What checks the
+team's operators is set out in the [whitepaper](whitepaper.md#51-what-you-must-trust-today),
+section 5.1: the checker's recomputation, the challenge window, the committee and the
+published evidence.
+
+SVR's 30-day average is the mean of SVR's price in USDC in the pool listed at the top of
+this page, taking the price after each `Swap` event and weighting it by how long it stood,
+over the 30 UTC days before the day it is taken. The triggers above use it to value SVR, and
+so does [ADR 0010](adr/0010-what-can-be-slashed.md) when it compares a single loss with a
+stake. Wherever a decision rests on it, the figure is published with the decision.
 
 Raising `bondAmount` takes effect immediately and without grandfathering:
 `isActiveOperator` reads `bond >= bondAmount` live, so any operator below the new floor
