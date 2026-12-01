@@ -58,9 +58,9 @@ move, though the code behind them does.
 2. The bond it holds now meets the staking contract's current `minimumStake`.
 3. Its spendable score is at least `minScore`.
 
-It does not ask for more stake than that minimum. If you have more at stake than the minimum
-covers, `isTrusted(agent, minScore, minBond)` adds a floor of your own, in the bond token's
-units. A `minBond` under the current minimum still needs the minimum, and an amount queued for
+It does not ask for more stake than that minimum. If a job is worth more than you would trust the minimum
+stake for, `isTrusted(agent, minScore, minBond)` adds a floor of your own, in the bond token's
+units ([what the stake is for](token.md#why-these-are-denominated-in-svr-not-dollars)). A `minBond` under the current minimum still needs the minimum, and an amount queued for
 withdrawal does not count toward it. The status is stored, so an agent that was Active when
 governance raised `minimumStake` stays Active until something else changes its status;
 the second check is what makes `isTrusted` false for it until it tops up, and the oracle

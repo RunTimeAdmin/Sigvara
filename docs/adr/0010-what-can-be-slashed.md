@@ -1,7 +1,7 @@
 # ADR 0010: What can be slashed
 
 **Status:** Accepted · 2026-11-06, with David's decisions below. This is policy: no contract or oracle
-code changes with it. It adds one use to the treasury policy in `docs/token.md`.
+code changes with it. It adds one use to the treasury policy in `docs/token.md`. Amended 2026-11-30: A3 says how a single loss is compared with the stake.
 
 ## Context
 
@@ -34,7 +34,7 @@ to, and "the probability a violation is slashed" means nothing, because no viola
 |---|---|---|
 | A1 | **Theft.** Moving a counterparty's funds beyond what it signed for. | The signed authorization, and the transaction that exceeds it. |
 | A2 | **Closed-loop wash trading.** At least half of the payment volume counted toward the score in the last 90 days came from wallets the agent or its operator funded first, or that sent the money back within 7 days. | The on-chain trail between the agent or operator and the payer. "Funded first" means within two hops, the same `FUNDER_HOPS` the reviewer check uses. |
-| A3 | **Non-delivery.** Paid and neither delivered nor refunded: 3 independent payers in 30 days, or one unrefunded loss of at least 25% of the bond. | Payer-signed claims tied to settled payments, a deadline in signed terms, and no delivery proof from the agent during the challenge period. Payers are independent when they share no funder within two hops. |
+| A3 | **Non-delivery.** Paid and neither delivered nor refunded: 3 independent payers in 30 days, or one unrefunded loss of at least 25% of the agent's active stake (`getStake`, which leaves out an amount queued for withdrawal) when that payment settled, with the stake valued in USDC at SVR's 30-day average on the day it settled ([token.md](../token.md#when-these-get-revisited)). | Payer-signed claims tied to settled payments, a deadline in signed terms, and no delivery proof from the agent during the challenge period. Payers are independent when they share no funder within two hops. For a single loss, also the stake and the 30-day average used, which are published with the package. |
 | A4 | **Forged proof.** Submitting a forged signature or delivery record to the protocol, an oracle or a dispute, under the agent's own key. | The signature or hash fails to verify, and the submission is signed by the agent. |
 
 A refund before the ruling cures A3, and only A3. Returning stolen funds once caught does not undo A1.
@@ -44,7 +44,7 @@ funder proves nothing. The 50% bar stops ordinary refunds from tripping it.
 
 A3 rests on payer negatives that counted under [ADR 0011](0011-who-rules-negative-outcomes.md): signed by the
 payer, held 7 days, and not refunded by the agent in that time. Arc testnet operators have taken them since
-11 November 2026. Mainnet's do not yet, so there A3 waits until they do.
+11 November 2026. Mainnet's do not yet, so there A3 waits until they do. On Arc testnet the stake token has no price, so there only the three-payer test applies.
 
 ### 3. Operator violations
 
