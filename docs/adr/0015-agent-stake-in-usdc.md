@@ -1,9 +1,9 @@
 # ADR 0015: Hold the agent stake in USDC
 
-**Status:** Proposed · 2026-12-01. If accepted, it amends decision 11 of
+**Status:** Accepted · 2026-12-01. It amends decision 11 of
 [ADR 0005](0005-governance-and-emergency-powers.md), A3 and the repayment paragraph of
 [ADR 0010](0010-what-can-be-slashed.md), and in the [treasury policy](../token.md#treasury-policy) the fifth use
-and the rule that holds treasury USDC. The documents in section 7 change with it. It changes no contract. Code
+and the rule that holds treasury USDC. Step 1 of section 7 landed with it. It changes no contract. Code
 references are to main at `ee81e9d`.
 
 ## 1. Context
@@ -24,7 +24,7 @@ The stake does three jobs, and each is measured in dollars:
    [ADR 0010](0010-what-can-be-slashed.md) lists what can be slashed. The victim's loss is in USDC.
 3. **It is the floor a consumer asks for.** `isTrusted(agent, minScore, minBond)` compares `minBond` with the
    agent's active stake (`src/SigvaraReader.sol:82-84`), and the consumer picks `minBond` by comparing it with the
-   job ([token.md](../token.md#why-these-are-denominated-in-svr-not-dollars)).
+   job ([token.md](../token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc)).
 
 In SVR, each of these is the stake times SVR's price, and nothing ties that price to how agents behave or to the
 size of their jobs. When SVR falls, an agent that cheats risks less, a victim recovers less and a flood of
@@ -35,8 +35,8 @@ off chain to set `minBond`. No Sigvara contract reads one.
 There is also a ceiling. A floor of D dollars for each of N agents needs SVR's whole supply to be worth at least
 N times D, whatever the jobs are worth.
 
-[token.md](../token.md#why-these-are-denominated-in-svr-not-dollars) already says the case for SVR is the operator
-bond's, and that the stake is not cover for a payer's loss. It also
+[token.md](../token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc) already says the case for SVR
+is the operator bond's, and that the stake is not cover for a payer's loss. It also
 [fixes a review](../token.md#when-these-get-revisited) of both figures before the mainnet registries are deployed.
 This ADR is that review for the stake.
 
@@ -86,13 +86,13 @@ price, and the staking contract already takes its token at `initialize`.
    token asks for a trillion times as much, so `isTrusted` returns false: the mistake fails closed.
 5. **A3 of ADR 0010 compares a single unrefunded loss with a quarter of the agent's active stake when that payment
    settled, both in USDC.** The 30-day average no longer applies to the stake.
-6. **A wrongful slash is repaid in USDC.** The treasury policy's fifth use returns what a slash took, never more,
-   from treasury SVR ([token.md](../token.md#treasury-policy)). A slash of a USDC stake takes USDC, so the repayment
-   comes from the treasury's USDC and the cap needs no price. The policy holds treasury USDC unspent until a
-   buyback schedule is published, so this repayment becomes the one exception to that hold, and it leaves the list
-   of what treasury SVR pays for. The rest of the fifth use stays: it follows a published finding, it is not owed,
-   it never goes to a team-operated agent or oracle operator, and it is disclosed like every other treasury
-   movement.
+6. **A wrongful slash of an agent's stake is repaid in USDC.** The treasury policy's fifth use returns what a
+   slash took, never more, from treasury SVR ([token.md](../token.md#treasury-policy)). A slash of a USDC stake
+   takes USDC, so that repayment comes from the treasury's USDC and the cap needs no price. The policy holds
+   treasury USDC unspent until a buyback schedule is published, so this repayment becomes the one exception to
+   that hold. A wrongful slash of an oracle operator's bond, which stays in SVR, is still repaid in treasury SVR.
+   The rest of the fifth use stays: it follows a published finding, it is not owed, it never goes to a
+   team-operated agent or oracle operator, and it is disclosed like every other treasury movement.
 7. **The operator bond stays in SVR**, with the reviews token.md fixes for it: before the mainnet registries are
    deployed and before an operator run by another party is admitted
    ([token.md](../token.md#when-these-get-revisited)). Epoch fees are not deployed at launch and are not part of

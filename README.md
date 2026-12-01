@@ -59,6 +59,6 @@ flowchart LR
 - [Roadmap](docs/roadmap.md), [wiki](https://github.com/RunTimeAdmin/Sigvara/wiki), [status](https://sigvara.xyz/status) and [who builds this](docs/WHO.md)
 - Looking for the hosted Countersig platform? It is a separate product: [how they differ](docs/overview.md#this-repo-vs-the-countersig-hosted-platform)
 
-Bond token SVR: the only genuine address is `0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B` on Arc mainnet. Details in [docs/token.md](docs/token.md).
+SVR token: the only genuine address is `0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B` on Arc mainnet. Details in [docs/token.md](docs/token.md).
 
 MIT, for the code. Sigvara™ is a trademark, and the license does not cover the name.

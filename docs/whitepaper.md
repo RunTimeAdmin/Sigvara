@@ -538,7 +538,7 @@ Stated because they are true, not because they are solved.
 
 ## 6. The token
 
-SVR is the bond and fee asset. It launched on Arc mainnet on 9 November 2026 at
+SVR is the oracle bond and fee asset; agents stake USDC on mainnet ([ADR 0015](adr/0015-agent-stake-in-usdc.md)). It launched on Arc mainnet on 9 November 2026 at
 `0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B` ([token.md](token.md)); the bond token on Arc testnet is a faucet ERC-20
 with the same name. It is not a governance token and it is not a claim on revenue.
 
@@ -551,8 +551,8 @@ The whole supply enters the liquidity pool at launch. Every position the team ho
 bought on the open market and published with its amount, transaction and purpose.
 
 **The treasury** keeps the creator share of pool fees as USDC, claimed monthly, until a buyback
-schedule is published, and holds SVR from disclosed open-market purchases. Treasury SVR is spent only on oracle bonds, operator
-incentives, slashing-committee costs, staking rewards and repaying a wrongful slash.
+schedule is published, spending it before then only to repay a wrongful slash of an agent's stake, and holds SVR from disclosed open-market purchases. Treasury SVR is spent only on oracle bonds, operator
+incentives, slashing-committee costs, staking rewards and repaying a wrongful slash of an oracle bond.
 
 **Staking rewards** are not live and cannot pay out before the mainnet registries exist.
 When they do, eligibility is limited to `Active` bonded agents and admitted operators
@@ -565,17 +565,17 @@ Providing liquidity earns nothing. The reward is for bonded, slashable service.
 | Parameter | Testnet (on chain today) | Mainnet | Share of supply |
 |---|---|---|---|
 | `bondAmount` | 25,000 SVR | 2,500,000 SVR | 0.25% |
-| `minimumStake` | 1,000 SVR | 10,000 SVR | 0.001% |
+| `minimumStake` | 1,000 SVR | 5 USDC | n/a |
 | `epochFee` | 0 (registry not deployed) | registry not deployed at launch | n/a |
 
 The testnet bond was raised from 1,000 to 25,000 on 20 September 2026. The faucet mints
 10,000 per address per day, so a 1,000 bond was a tenth of one free claim and bonded
 nothing. Section 10 shows how to check every figure here against the chain.
 
-Both are denominated in SVR rather than pegged to a currency. For the operator bond that is the point: a bond fixed in SVR tracks
-the payoff from attacking the protocol, because both follow the same value. The argument does not hold for the agent stake: a payer who loses USDC to an agent that is then slashed has lost the same amount whatever SVR is worth, while the quarter of the stake paid to the payer named as victim moves with SVR. The stake gates who is scored, and it is not cover for that loss ([token.md](token.md#why-these-are-denominated-in-svr-not-dollars)). Governance
-reviews both before the mainnet registries are deployed and before an operator run by another party is admitted. It also reviews them when a single attested settlement exceeds 20% of the operator bond's market value,
-when active agents pass 250, or when SVR's 30-day average ([token.md](token.md#when-these-get-revisited)) moves threefold, and at minimum
+The operator bond is denominated in SVR rather than pegged to a currency, and that is the point: a bond fixed in SVR tracks
+the payoff from attacking the protocol, because both follow the same value. The argument does not hold for the agent stake: a payer who loses USDC to an agent that is then slashed has lost the same amount whatever SVR is worth, and the stake's other jobs, gating who is scored and setting the floor a consumer compares with a job, are measured in dollars too. So on mainnet the stake is USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md)), and it is still not cover for that loss ([token.md](token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc)). Governance
+reviews the bond before the mainnet registries are deployed, and both before an operator run by another party is admitted. It also reviews the bond when a single attested settlement exceeds 20% of its market value
+or when SVR's 30-day average ([token.md](token.md#when-these-get-revisited)) moves threefold, and both when active agents pass 250 and at minimum
 every two quarters.
 
 The testnet token is a separate contract with a public faucet. It carries the SVR name

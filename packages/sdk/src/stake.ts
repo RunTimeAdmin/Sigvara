@@ -12,7 +12,8 @@ export interface DepositStakeResult {
 // allowance is below it (approve sets the allowance, it does not add to it),
 // then deposits.
 //
-// `amount` is in the token's smallest unit (wei for the 18-decimal SVR token).
+// `amount` is in the stake token's smallest unit: 6 decimals for USDC on Arc mainnet,
+// 18 for the testnet faucet token.
 export async function depositStake(
   signer: ethers.Signer,
   didHash: string,

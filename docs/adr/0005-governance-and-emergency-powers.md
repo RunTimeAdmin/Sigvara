@@ -1,6 +1,6 @@
 # ADR 0005: Who can do what in an emergency, and who can stop whom
 
-**Status:** Accepted · 2026-10-22
+**Status:** Accepted · 2026-10-22. Decision 11 amended 2026-12-01 by [ADR 0015](0015-agent-stake-in-usdc.md): the minimum stake is in USDC.
 
 ## Context
 
@@ -164,8 +164,9 @@ This ADR records what was decided about each, and what was left as a stated trus
     Whether different addresses are different people cannot be read from the chain; the owner lists are
     confirmed by the signers, as for the other Safe checks.
 11. **The mainnet scripts hold the launch amounts as floors.** `script/Deploy.s.sol` refuses a minimum
-    stake under 10,000 SVR and `script/DeployOracleBond.s.sol` a bond under 2,500,000 SVR on chain 5042,
-    the figures published in `docs/token.md`. Refusing only the exact testnet default stopped a forgotten
+    stake under 5 USDC, or over 1,000,000 USDC so that a figure written in 18 decimals is caught, and
+    `script/DeployOracleBond.s.sol` a bond under 2,500,000 SVR on chain 5042, the figures published in
+    `docs/token.md`. Refusing only the exact testnet default stopped a forgotten
     variable and let a nominal figure through that merely differed from it. The contracts' setters stay
     free: both are parameters the admin Safe tunes after launch, and a floor in the contract would be
     argued again with every change in the token's price. What is fixed is the launch. Starting lower is
