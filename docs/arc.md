@@ -3,7 +3,7 @@
 Sigvara contracts are EVM-generic (`block.chainid` is baked into every DID), so
 moving to Arc is deploy configuration plus a few chain facts you have to respect.
 This guide targets **Arc testnet** (`5042002`) now and **Arc mainnet** (`5042`)
-with USDC as the agent stake and SVR as the oracle bond ([token.md](token.md)).
+with USDC as the agent stake and the oracle bond ([token.md](token.md)).
 
 | Network | Chain ID | Public RPC | Explorer | Faucet |
 |---|---|---|---|---|
@@ -30,8 +30,8 @@ ERC-20 view of USDC are the same balance, not two.
 contracts take the bond token by address at initialization. On Arc the obvious
 "established asset" is USDC itself, and the ERC-20 interface to the native
 balance was confirmed usable on testnet on 21 September 2026 (see the checklist at the
-end of this page for the address and decimals). Mainnet staking holds it
-([ADR 0015](adr/0015-agent-stake-in-usdc.md)); the testnet stake still uses the faucet `SVRToken`.
+end of this page for the address and decimals). Mainnet staking and the bond registry hold it
+([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)); testnet still uses the faucet `SVRToken`.
 
 **Fee estimation.** Arc is EIP-1559 style in practice, but if `forge script`
 fails at the fee-estimation step, retry with `--legacy`.
@@ -743,7 +743,7 @@ them are in [token.md](token.md#mainnet-parameters):
 
 | Parameter | Testnet | Mainnet | Share of supply |
 |---|---|---|---|
-| `bondAmount` | 25,000 SVR | 2,500,000 SVR | 0.25% |
+| `bondAmount` | 25,000 SVR | 1,000 USDC | n/a |
 | `minimumStake` | 1,000 SVR | 5 USDC | n/a |
 
 `SigvaraEpochFees` is not part of the mainnet launch. It has never been deployed, its fee would
@@ -759,12 +759,12 @@ set is joined by vote and nobody buys their way in. What the bond buys is someth
 committee can take, and `slash()` caps only at the bond itself, so the whole amount is at
 risk rather than some fraction of it.
 
-**The treasury has to be able to buy these.** Bonds would be funded from buybacks off 64% of a
-1% buy-side pool fee, which is 0.64% of buy volume, so every $1 of bond needs roughly
-$156 of cumulative buy volume before the treasury can seat an operator. At 1% of supply
-per operator that is about $15.6M of volume each at a $10M FDV, which in practice means
-never running more than the operator you launched with. 0.25% keeps a five-operator set
-inside reach.
+**Operators post their own bonds.** Since [ADR 0016](adr/0016-operator-bond-in-usdc.md) the treasury no
+longer funds them: each operator posts its own 1,000 USDC. An operator run by another party then has
+its own money at risk, where a bond the treasury posted would only return the treasury's own funds to
+it when slashed. The team's two operators lock 2,000 USDC between them, and the review before an operator
+run by another party is admitted sets the figure such an operator posts. The pool volume that once had to
+fund an SVR bond no longer matters.
 
 ### Raising a live bond
 
@@ -803,6 +803,6 @@ cast call <oracleBond proxy> "isActiveOperator(address)(bool)" <operator> --rpc-
       `25000e18`), so pointing a bond at USDC without resizing makes the minimum
       stake a quadrillion dollars and nobody can ever bond. The bond token is set
       at `initialize` with no setter, so this is a redeployment or a migration,
-      not a config change. Mainnet's `minimumStake` is written in USDC's 6 decimals from the start.
+      not a config change. Mainnet's `minimumStake` and `bondAmount` are written in USDC's 6 decimals from the start.
 - [ ] mainnet `bondAmount` and `minimumStake` set per [token.md](token.md#mainnet-parameters),
       not left at the `Deploy.s.sol` testnet defaults

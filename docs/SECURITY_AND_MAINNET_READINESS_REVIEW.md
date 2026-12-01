@@ -50,7 +50,7 @@
 >
 > **Still open, and still mainnet blockers.**
 > - No external security audit.
-> - On mainnet agents will stake USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md)) and oracle operators will bond SVR, launched on 9 November 2026 ([token.md](token.md) has its address). Neither registry is deployed there yet.
+> - On mainnet agents will stake and oracle operators will bond USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)). Neither registry is deployed there yet.
 > - Both oracle operators are run by the same party. A second bonded operator has run in
 >   checker mode since 20 September on separate hardware and a separate RPC provider, and
 >   `activeCount` is 2, but two independent recomputations agreeing is not two independent

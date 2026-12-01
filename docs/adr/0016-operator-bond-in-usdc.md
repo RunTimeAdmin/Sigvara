@@ -1,12 +1,13 @@
 # ADR 0016: Hold the oracle operator bond in USDC
 
-**Status:** Proposed · 2026-12-01. If accepted, it amends decision 11 of
+**Status:** Accepted · 2026-12-01. It amends decision 11 of
 [ADR 0005](0005-governance-and-emergency-powers.md) and its note that a treasury payment can be a bond top-up,
 decisions 6 to 8 and the consequences of [ADR 0015](0015-agent-stake-in-usdc.md), and the repayment paragraph of
 [ADR 0010](0010-what-can-be-slashed.md). In `docs/token.md` it amends the
 [treasury policy](../token.md#treasury-policy)'s first and fifth uses and its hold on treasury USDC, the review
 triggers, the plan for the 5,000,000 SVR held for the bonds, what it says SVR is for, and its statement that scoring
-epochs will be charged in SVR. The documents in section 7 change with it. It changes no contract. Code references
+epochs will be charged in SVR. Step 1 of section 7 lands with it in the repository, and in the wiki after the
+merge. It changes no contract. Code references
 are to main at `703c0bf`.
 
 ## 1. Context
@@ -29,7 +30,7 @@ review.
 dollars: a score it inflates lets an agent pass a consumer's `isTrusted` check and be paid for jobs in USDC, and a score
 it deflates costs an honest agent its paid work. So the deterrent is worth what the bond is worth in dollars.
 
-**The case for SVR** ([token.md](../token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc)) is that a
+**The case for SVR** ([token.md](../token.md#why-the-stake-and-the-bond-are-in-usdc)) is that a
 bond fixed in SVR scales with the payoff from attacking the protocol, because both track the same thing. That needs
 SVR's price to follow what Sigvara's scores are worth to corrupt, and nothing in SVR's design makes it. It is not a
 claim on revenue and not a governance token ([whitepaper](../whitepaper.md#6-the-token), section 6), no protocol fee

@@ -60,7 +60,7 @@ move, though the code behind them does.
 
 It does not ask for more stake than that minimum. If a job is worth more than you would trust the minimum
 stake for, `isTrusted(agent, minScore, minBond)` adds a floor of your own, in the stake token's
-units: USDC's 6 decimals on mainnet, the faucet token's 18 on testnet ([what the stake is for](token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc)). A `minBond` under the current minimum still needs the minimum, and an amount queued for
+units: USDC's 6 decimals on mainnet, the faucet token's 18 on testnet ([what the stake is for](token.md#why-the-stake-and-the-bond-are-in-usdc)). A `minBond` under the current minimum still needs the minimum, and an amount queued for
 withdrawal does not count toward it. The status is stored, so an agent that was Active when
 governance raised `minimumStake` stays Active until something else changes its status;
 the second check is what makes `isTrusted` false for it until it tops up, and the oracle

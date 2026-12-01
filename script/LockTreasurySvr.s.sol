@@ -9,8 +9,8 @@ import "@openzeppelin/contracts/finance/VestingWallet.sol";
  * @notice Deploys the lock that holds the treasury share of the deployer's launch-day SVR until 9 May 2027.
  *
  * The deployer bought 22,283,004.212403886 SVR in the launch transaction (docs/token.md, Team acquisitions):
- * 5,000,000 for the two oracle operator bonds, which stays out so the bonds can be posted when the mainnet
- * registries deploy, and the rest treasury inventory. The treasury share goes into this lock: OpenZeppelin's
+ * 5,000,000 for the two oracle operator bonds, which stayed out of the lock (ADR 0016 later moved the bonds to
+ * USDC and that SVR to the treasury timelock), and the rest treasury inventory. The treasury share goes into this lock: OpenZeppelin's
  * VestingWallet with a duration of zero, so nothing can be released before START and everything can be at it.
  * Anyone may call release once START has passed; it pays the owner. The owner starts as the deployer and can
  * be handed to the treasury timelock once that exists. Ownership decides where the SVR goes, never when.
