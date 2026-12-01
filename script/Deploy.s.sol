@@ -22,10 +22,10 @@ import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
  *   # writes deployments/5042002.json; add --legacy if fee estimation fails
  *
  * Usage — Arc mainnet (chain ID 5042): same command with --rpc-url arc_mainnet, plus the
- * mainnet inputs below. On chain 5042 the script refuses to run without SVR_ADDRESS, with
- * a bond token that has no code or is not 18 decimals, with the oracle or committee equal
- * to the deployer or to each other, or with periods outside the floors and ceilings the
- * contracts' setters enforce.
+ * mainnet inputs below. On chain 5042 the script refuses to run without STAKE_TOKEN_ADDRESS,
+ * with a stake token other than Arc's USDC, with a minimum stake outside its floor and
+ * ceiling, with the oracle or committee equal to the deployer or to each other, or with
+ * periods outside the floors and ceilings the contracts' setters enforce.
  *
  * Forge runs the script locally before it sends anything, so deployments/{chainId}.json is
  * written at that point, not after the transactions confirm. A broadcast that fails or is
@@ -38,16 +38,21 @@ import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
  *   DEPLOYER_PRIVATE_KEY   — deployer key (used for broadcast)
  *
  * Optional env vars:
- *   SVR_ADDRESS            — existing ERC-20 to use as the bond token. Required on mainnet.
- *                            When unset elsewhere, the script deploys the SVRToken testnet
- *                            faucet token instead.
+ *   STAKE_TOKEN_ADDRESS      the ERC-20 SigvaraStaking holds. Required on mainnet, where it
+ *                            must be Arc's USDC (docs/adr/0015-agent-stake-in-usdc.md). When
+ *                            unset elsewhere, staking holds the SVR token below.
+ *   SVR_ADDRESS            — an existing SVR token, recorded as svrToken in the artifact. Not
+ *                            read on mainnet, where nothing this script deploys holds SVR.
+ *                            When it and STAKE_TOKEN_ADDRESS are both unset elsewhere, the
+ *                            script deploys the SVRToken testnet faucet token instead.
  *   ORACLE_ADDRESS         — address that may call updateReputation() on the oracle network
  *                            defaults to deployer
  *   COMMITTEE_ADDRESS      — initial SLASHING_COMMITTEE_ROLE holder (testnet 3-of-5 multisig)
  *                            defaults to deployer
- *   MINIMUM_STAKE          — minimum stake-token stake in wei (default: 1,000 SVR; the default
- *                            is refused on mainnet, so state the number there, and it may not be
- *                            under the published 10,000 SVR)
+ *   MINIMUM_STAKE          — minimum stake in the stake token's smallest unit (default: 1,000
+ *                            SVR, refused on mainnet). On mainnet it is in USDC's 6 decimals, at
+ *                            least the published 5 USDC (5000000) and at most 1,000,000 USDC,
+ *                            so that a figure written in 18 decimals is refused.
  *   CHALLENGE_PERIOD       — slash challenge window in seconds (default: 7 days)
  *   SCORE_CHALLENGE_WINDOW — reputation-score challenge window in seconds (default: 6 hours)
  *   UNBONDING_PERIOD       — seconds a queued withdrawal is still slashable before claim (default: 21 days)
@@ -78,10 +83,23 @@ contract Deploy is Script {
 
     uint256 constant ARC_MAINNET = 5042;
 
-    /// The minimum stake the published launch asks of an agent (docs/token.md): 10,000 SVR. Refused below
-    /// on mainnet. The contract's setter stays free, since this is a launch figure the admin tunes, but a
-    /// launch on a nominal figure that merely differs from the testnet default would pass the default check.
-    uint256 constant MAINNET_MINIMUM_STAKE = 10_000e18;
+    /// Arc's USDC: the ERC-20 interface to the native balance, 6 decimals. The mainnet stake token
+    /// (docs/adr/0015-agent-stake-in-usdc.md).
+    address constant ARC_USDC = 0x3600000000000000000000000000000000000000;
+
+    /// The minimum stake the published launch asks of an agent (docs/token.md): 5 USDC, in USDC's 6 decimals.
+    /// Refused below on mainnet. The contract's setter stays free, since this is a launch figure the admin tunes,
+    /// but a launch on a nominal figure that merely differs from the testnet default would pass the default check.
+    uint256 constant MAINNET_MINIMUM_STAKE = 5e6;
+
+    /// The most a launch minimum stake may be on mainnet: 1,000,000 USDC. Far above any launch figure and far
+    /// below one written in 18 decimals (5 USDC so written is 5e18), so a minimum meant for an 18-decimal token,
+    /// which would lock every agent out, is refused before anything is sent.
+    uint256 constant MAINNET_MINIMUM_STAKE_CEILING = 1_000_000e6;
+
+    /// The SVR token this run deployed or was given, which the artifact records as svrToken. Zero on mainnet,
+    /// where nothing this script deploys holds SVR. Kept here rather than in run() to stay under the stack limit.
+    address public svrToken;
 
     /// The floors the contracts enforce in their initializers and setters: staking's challenge
     /// and unbonding periods, and the reputation registry's challenge window. The script checks
@@ -99,8 +117,8 @@ contract Deploy is Script {
     uint256 constant MAX_MATURITY_RATE_PER_DAY = 100;
 
     error RolesNotSeparated(address deployer, address oracle, address committee);
-    error BondTokenNotSet();
-    error BondTokenInvalid(address token);
+    error StakeTokenNotSet();
+    error StakeTokenInvalid(address token);
     error PeriodBelowFloor(string name, uint256 value, uint256 floor);
     error AboveCeiling(string name, uint256 value, uint256 ceiling);
     error UnbondingNotAfterChallenge(uint256 unbondingPeriod, uint256 challengePeriod);
@@ -121,7 +139,7 @@ contract Deploy is Script {
         uint256 unbondPeriod  = vm.envOr("UNBONDING_PERIOD",      DEFAULT_UNBONDING_PERIOD);
 
         _checkRoleSeparation(deployer, oracle, committee);
-        _checkMainnetToken(vm.envOr("SVR_ADDRESS", address(0)));
+        _checkMainnetStakeToken(vm.envOr("STAKE_TOKEN_ADDRESS", address(0)));
         _checkMainnetPeriods(period, unbondPeriod, scoreWindow);
         _checkMainnetMaturityRate(vm.envOr("MATURITY_RATE_PER_DAY", DEFAULT_MATURITY_RATE));
         _checkMainnetMinimumStake(minStake);
@@ -129,8 +147,8 @@ contract Deploy is Script {
 
         vm.startBroadcast(deployerKey);
 
-        // 1. Bond token: an existing ERC-20 from SVR_ADDRESS, or the testnet faucet token.
-        SVRToken svr = _bondToken(deployer);
+        // 1. Tokens: the stake token SigvaraStaking holds and, off mainnet, the SVR token.
+        address stakeToken = _tokens(deployer);
 
         // 2. Identity — stakingCore wired after staking is deployed
         SigvaraIdentity identityImpl = new SigvaraIdentity();
@@ -157,7 +175,7 @@ contract Deploy is Script {
                 deployer,
                 address(identity),
                 address(reputation),
-                address(svr),
+                stakeToken,
                 minStake,
                 period,
                 unbondPeriod
@@ -190,7 +208,8 @@ contract Deploy is Script {
         console2.log("Chain:           ", block.chainid);
         console2.log("Deployer:        ", deployer);
         console2.log("---");
-        console2.log("SVR Token:      ", address(svr));
+        console2.log("SVR Token:      ", svrToken);
+        console2.log("Stake token:    ", stakeToken);
         console2.log("Identity proxy:  ", address(identity));
         console2.log("Reputation proxy:", address(reputation));
         console2.log("Staking proxy:   ", address(staking));
@@ -209,7 +228,7 @@ contract Deploy is Script {
         console2.log("Maturity rate/day:", reputation.maturityRatePerDay());
 
         // Write addresses to deployments/{chainId}.json for SDK config
-        _writeAddresses(deployer, address(svr), address(identity), address(reputation), address(staking));
+        _writeAddresses(deployer, stakeToken, address(identity), address(reputation), address(staking));
     }
 
     /// @dev The deployer keeps DEFAULT_ADMIN_ROLE and UPGRADER_ROLE on every contract.
@@ -232,21 +251,20 @@ contract Deploy is Script {
         console2.log("!! One key can score, slash and upgrade. Acceptable on testnet only.");
     }
 
-    /// @dev Mainnet only. The bond token is fixed at initialize with no setter, so a wrong
-    ///      one is a redeployment. With SVR_ADDRESS unset this script deploys the faucet token
-    ///      and carries on, which is right on a testnet and a disaster here, since every
-    ///      address could then mint the bond. Every amount in the protocol is written for 18
-    ///      decimals, so a token with any other count is refused too.
-    function _checkMainnetToken(address token) internal view {
+    /// @dev Mainnet only. The stake token is fixed at initialize with no setter, so a wrong
+    ///      one is a redeployment. ADR 0015 makes it Arc's USDC, and MAINNET_MINIMUM_STAKE is
+    ///      written for USDC's 6 decimals, so the script refuses to run without it, with any
+    ///      other address (SVR included), or if that address does not answer as a 6-decimal token.
+    function _checkMainnetStakeToken(address token) internal view {
         if (block.chainid != ARC_MAINNET) return;
-        if (token == address(0)) revert BondTokenNotSet();
-        if (token.code.length == 0) revert BondTokenInvalid(token);
+        if (token == address(0)) revert StakeTokenNotSet();
+        if (token != ARC_USDC) revert StakeTokenInvalid(token);
         // A low-level call, not try/catch: a try cannot catch a return value that fails to
         // decode, so an address that answers every call with nothing (a permissive fallback,
         // or an account with delegated code, as several well-known test accounts have on Arc)
         // would revert with no reason at all.
         (bool ok, bytes memory ret) = token.staticcall(abi.encodeWithSelector(IERC20Metadata.decimals.selector));
-        if (!ok || ret.length != 32 || abi.decode(ret, (uint256)) != 18) revert BondTokenInvalid(token);
+        if (!ok || ret.length != 32 || abi.decode(ret, (uint256)) != 6) revert StakeTokenInvalid(token);
     }
 
     /// @dev Mainnet only. The contracts refuse these values themselves, in the initializers as
@@ -286,10 +304,15 @@ contract Deploy is Script {
     ///      it with a setter afterwards, but the first weeks would run on the wrong figure, so
     ///      the default is refused and the number has to be stated. It must also reach the published
     ///      launch figure: any other nominal amount passes the default check and is just as wrong.
+    ///      And it must stay under the ceiling, since the figure is in USDC's 6 decimals and one
+    ///      written in 18 would ask every agent for a trillion times as much.
     function _checkMainnetMinimumStake(uint256 minStake) internal view {
         if (block.chainid != ARC_MAINNET) return;
         if (minStake == DEFAULT_MINIMUM_STAKE) revert DefaultAmountOnMainnet("MINIMUM_STAKE", minStake);
         if (minStake < MAINNET_MINIMUM_STAKE) revert BelowMainnetTarget("MINIMUM_STAKE", minStake, MAINNET_MINIMUM_STAKE);
+        if (minStake > MAINNET_MINIMUM_STAKE_CEILING) {
+            revert AboveCeiling("MINIMUM_STAKE", minStake, MAINNET_MINIMUM_STAKE_CEILING);
+        }
     }
 
     /// @dev Mainnet only. The pause guardian is the only fast response to a live bug, since the
@@ -322,23 +345,25 @@ contract Deploy is Script {
         staking.grantRole(staking.GUARDIAN_ROLE(), guardian);
     }
 
-    // SVR_ADDRESS points at an existing ERC-20 (the mainnet bond asset). When unset,
-    // deploy the SVRToken testnet faucet token. Kept out of run() to stay under the
-    // stack limit.
-    function _bondToken(address deployer) internal returns (SVRToken) {
-        address existing = vm.envOr("SVR_ADDRESS", address(0));
-        if (existing != address(0)) {
-            _logToken(existing);
-            return SVRToken(existing);
+    // STAKE_TOKEN_ADDRESS names the token SigvaraStaking holds, Arc's USDC on mainnet. Off
+    // mainnet, SVR_ADDRESS names an existing SVR token, and with neither set the script
+    // deploys the SVRToken testnet faucet token; staking holds the SVR token when no stake
+    // token is named. Kept out of run() to stay under the stack limit.
+    function _tokens(address deployer) internal returns (address stakeToken) {
+        stakeToken = vm.envOr("STAKE_TOKEN_ADDRESS", address(0));
+        svrToken = block.chainid == ARC_MAINNET ? address(0) : vm.envOr("SVR_ADDRESS", address(0));
+        if (block.chainid != ARC_MAINNET && svrToken == address(0) && stakeToken == address(0)) {
+            svrToken = address(new SVRToken(deployer));
         }
-        return new SVRToken(deployer);
+        if (stakeToken == address(0)) stakeToken = svrToken;
+        _logToken(stakeToken);
     }
 
     /// What to compare by eye with the published token before anything is sent. The
     /// simulation prints it.
     function _logToken(address token) internal view {
-        _logUint("Bond token decimals:", token, IERC20Metadata.decimals.selector);
-        _logUint("Bond token supply (wei):", token, IERC20.totalSupply.selector);
+        _logUint("Stake token decimals:", token, IERC20Metadata.decimals.selector);
+        _logUint("Stake token supply:", token, IERC20.totalSupply.selector);
     }
 
     function _logUint(string memory label, address token, bytes4 selector) internal view {
@@ -349,7 +374,7 @@ contract Deploy is Script {
 
     function _writeAddresses(
         address deployer,
-        address svr,
+        address stakeToken,
         address identity,
         address reputation,
         address staking
@@ -359,7 +384,9 @@ contract Deploy is Script {
         vm.serializeUint(key,    "chainId",    block.chainid);
         vm.serializeUint(key,    "deployBlock", _firstBlock(path));
         vm.serializeAddress(key, "deployer",   deployer);
-        vm.serializeAddress(key, "svrToken",  svr);
+        // stakeToken is what SigvaraStaking holds. svrToken is the SVR token, and a mainnet run has none.
+        if (svrToken != address(0)) vm.serializeAddress(key, "svrToken", svrToken);
+        vm.serializeAddress(key, "stakeToken", stakeToken);
         vm.serializeAddress(key, "identity",   identity);
         vm.serializeAddress(key, "reputation", reputation);
         string memory json = vm.serializeAddress(key, "staking", staking);
