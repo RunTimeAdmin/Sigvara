@@ -26,6 +26,9 @@ contract SilentContract {
     fallback() external {}
 }
 
+/// Has code and no fallback, so a call to any function it lacks reverts.
+contract NoFallback {}
+
 contract Deploy_Harness is Deploy {
     function checkToken(address t) external view { _checkMainnetStakeToken(t); }
     function checkPeriods(uint256 a, uint256 b, uint256 c) external view { _checkMainnetPeriods(a, b, c); }
@@ -104,10 +107,14 @@ contract DeployScriptGuardsTest is Test {
     }
 
     /// USDC's address is refused unless it answers as a 6-decimal token: with no code there, with code that
-    /// answers nothing (a try/catch cannot catch a return value that does not decode, and a test account with
-    /// delegated code on Arc mainnet behaves this way), or with 18 decimals.
+    /// reverts, with code that answers nothing (a try/catch cannot catch a return value that does not decode,
+    /// and a test account with delegated code on Arc mainnet behaves this way), or with 18 decimals.
     function test_mainnet_refusesArcUsdcThatDoesNotAnswerAsSixDecimals() public {
         vm.chainId(5042);
+        vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, USDC));
+        h.checkToken(USDC);
+
+        vm.etch(USDC, address(new NoFallback()).code);
         vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, USDC));
         h.checkToken(USDC);
 
@@ -683,8 +690,10 @@ contract DeployScriptRunTest is Test {
         vm.expectRevert(abi.encodeWithSelector(Deploy.GuardianNotSeparated.selector, oracle));
         d.run();
 
-        // Mainnet, valid inputs: runs, and uses up staking's initializeV2 with the period.
+        // Mainnet, valid inputs: runs, and uses up staking's initializeV2 with the period. SVR_ADDRESS is set
+        // too, and a mainnet run does not read it.
         vm.setEnv("GUARDIAN_ADDRESS", vm.toString(makeAddr("guardian")));
+        vm.setEnv("SVR_ADDRESS", vm.toString(svr));
         vm.recordLogs();
         d.run();
         (address staking, uint256 period, uint256 n) = _stakingFrom(vm.getRecordedLogs());
@@ -693,7 +702,7 @@ contract DeployScriptRunTest is Test {
         assertEq(SigvaraStaking(staking).unbondingPeriod(), 21 days);
         assertEq(SigvaraStaking(staking).minimumStake(), 5e6, "the stated minimum stake is the one used");
         assertEq(address(SigvaraStaking(staking).svrToken()), USDC, "the stake token is Arc's USDC");
-        assertEq(d.svrToken(), address(0), "a mainnet run deploys and records no SVR token");
+        assertEq(d.svrToken(), address(0), "a mainnet run neither reads SVR_ADDRESS nor deploys an SVR token");
 
         // The guardian holds its role on the three registries the script deploys, and no other key does.
         {
@@ -724,6 +733,15 @@ contract DeployScriptRunTest is Test {
         assertEq(period, 21 days);
         assertTrue(d.svrToken() != address(0), "the faucet token was deployed");
         assertEq(address(SigvaraStaking(staking).svrToken()), d.svrToken(), "and staking holds it");
+
+        // Testnet with SVR_ADDRESS and no stake token: staking holds that SVR token, and it is the one recorded.
+        _env(address(0), oracle, committee, 21 days);
+        vm.setEnv("SVR_ADDRESS", vm.toString(svr));
+        vm.recordLogs();
+        d.run();
+        (staking,,) = _stakingFrom(vm.getRecordedLogs());
+        assertEq(address(SigvaraStaking(staking).svrToken()), svr, "staking holds the SVR token named");
+        assertEq(d.svrToken(), svr, "and it is the one recorded");
 
         // Testnet with a stake token named, as the rehearsal of the mainnet deploy runs: staking holds that
         // token, and no faucet token is deployed for it.

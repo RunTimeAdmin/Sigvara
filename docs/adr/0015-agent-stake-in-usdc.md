@@ -3,7 +3,8 @@
 **Status:** Accepted · 2026-12-01. It amends decision 11 of
 [ADR 0005](0005-governance-and-emergency-powers.md), A3 and the repayment paragraph of
 [ADR 0010](0010-what-can-be-slashed.md), and in the [treasury policy](../token.md#treasury-policy) the fifth use
-and the rule that holds treasury USDC. Step 1 of section 7 landed with it. It changes no contract. Code
+and the rule that holds treasury USDC. Step 1 of section 7 lands with it in the repository, and in the wiki
+after the merge. It changes no contract. Code
 references are to main at `ee81e9d`.
 
 ## 1. Context
@@ -160,7 +161,8 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
      finds.
 2. **A rehearsal.** Before mainnet, the deployment runs once on Arc testnet with testnet USDC as the stake token,
    from a separate checkout so that the live testnet artifact is not replaced, to check the 6-decimal amounts end
-   to end.
+   to end. It states `MINIMUM_STAKE` in USDC's 6 decimals (`5000000`), since the script's default is written
+   for 18.
 3. **Mainnet.** The registries deploy with USDC as the stake token, as in section 4.
 4. **Arc testnet**, after the simulation run that ends on 9 December 2026. The steps go in the
    [operations runbook](../operations-runbook.md) first.

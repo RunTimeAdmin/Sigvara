@@ -50,9 +50,11 @@ import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
  *   COMMITTEE_ADDRESS      — initial SLASHING_COMMITTEE_ROLE holder (testnet 3-of-5 multisig)
  *                            defaults to deployer
  *   MINIMUM_STAKE          — minimum stake in the stake token's smallest unit (default: 1,000
- *                            SVR, refused on mainnet). On mainnet it is in USDC's 6 decimals, at
- *                            least the published 5 USDC (5000000) and at most 1,000,000 USDC,
- *                            so that a figure written in 18 decimals is refused.
+ *                            tokens of 18 decimals, so state it for any other stake token, as
+ *                            a rehearsal on testnet USDC must; refused on mainnet). On mainnet
+ *                            it is in USDC's 6 decimals, at least the published 5 USDC (5000000)
+ *                            and at most 1,000,000 USDC, so that a figure written in 18
+ *                            decimals is refused.
  *   CHALLENGE_PERIOD       — slash challenge window in seconds (default: 7 days)
  *   SCORE_CHALLENGE_WINDOW — reputation-score challenge window in seconds (default: 6 hours)
  *   UNBONDING_PERIOD       — seconds a queued withdrawal is still slashable before claim (default: 21 days)
@@ -208,7 +210,7 @@ contract Deploy is Script {
         console2.log("Chain:           ", block.chainid);
         console2.log("Deployer:        ", deployer);
         console2.log("---");
-        console2.log("SVR Token:      ", svrToken);
+        if (svrToken != address(0)) console2.log("SVR Token:      ", svrToken);
         console2.log("Stake token:    ", stakeToken);
         console2.log("Identity proxy:  ", address(identity));
         console2.log("Reputation proxy:", address(reputation));
@@ -221,7 +223,7 @@ contract Deploy is Script {
         console2.log("Oracle:          ", oracle);
         console2.log("Committee:       ", committee);
         console2.log("Guardian:        ", vm.envOr("GUARDIAN_ADDRESS", address(0)));
-        console2.log("Min stake (wei): ", minStake);
+        console2.log("Min stake (units):", minStake);
         console2.log("Challenge period:", period);
         console2.log("Score chal. win.:", scoreWindow);
         console2.log("Unbonding period:", unbondPeriod);

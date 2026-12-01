@@ -102,9 +102,10 @@ form takes about a hundred.
 - **After execution, a slash can be repaid but not undone.** The status is terminal, the score is zero and
   75% is burned, and the contract has no way back. The admin may publish a finding that the slash was wrong,
   naming the slash and the evidence, and [the treasury policy](../token.md#treasury-policy) then lets the
-  treasury return what the slash took to the operator who lost it, in USDC, since on mainnet the stake is USDC
-  ([ADR 0015](0015-agent-stake-in-usdc.md)). The victim keeps its 25%, and an agent's operator starts a new
-  DID from zero. Repayment is not owed. It is limited to the USDC the treasury holds, and it never goes to a
+  treasury return what the slash took to the operator who lost it, in the token it took: USDC for an agent's
+  stake, since on mainnet the stake is USDC ([ADR 0015](0015-agent-stake-in-usdc.md)), and SVR for an
+  operator's bond. The victim keeps its 25%, and an agent's operator starts a new DID from zero. Repayment
+  is not owed. It is limited to what the treasury holds of that token, and it never goes to a
   team-operated agent or oracle operator, because the finding is a judgment and this cannot be a payment the
   team directs to itself.
 - **Stolen keys:** an operator answers for its keys, as the whitepaper says of signers. A prompt

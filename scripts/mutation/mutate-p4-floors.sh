@@ -26,7 +26,7 @@ D=script/Deploy.s.sol
 O=script/DeployOracleBond.s.sol
 runl D1 $D 'function _checkMainnetMinimumStake(' 'if (minStake < MAINNET_MINIMUM_STAKE)' 'minStake < MAINNET_MINIMUM_STAKE' 'false' 'a minimum stake under the target is accepted'
 runl D2 $D 'function _checkMainnetMinimumStake(' 'if (minStake < MAINNET_MINIMUM_STAKE)' 'minStake < MAINNET_MINIMUM_STAKE' 'minStake <= MAINNET_MINIMUM_STAKE' 'the target itself is refused'
-runl D3 $D 'uint256 constant MAINNET_MINIMUM_STAKE' 'uint256 constant MAINNET_MINIMUM_STAKE' '5e6' '4e6' 'the minimum stake target is one USDC short'
+runl D3 $D 'uint256 constant MAINNET_MINIMUM_STAKE =' 'uint256 constant MAINNET_MINIMUM_STAKE =' '5e6' '4e6' 'the minimum stake target is one USDC short'
 runl D4 $O 'function _checkMainnetBondAmount(' 'if (bondAmount < MAINNET_BOND_AMOUNT)' 'bondAmount < MAINNET_BOND_AMOUNT' 'false' 'a bond under the target is accepted'
 runl D5 $O 'function _checkMainnetBondAmount(' 'if (bondAmount < MAINNET_BOND_AMOUNT)' 'bondAmount < MAINNET_BOND_AMOUNT' 'bondAmount <= MAINNET_BOND_AMOUNT' 'the bond target itself is refused'
 runl D6 $O 'uint256 constant MAINNET_BOND_AMOUNT' 'uint256 constant MAINNET_BOND_AMOUNT' '2_500_000e18' '2_000_000e18' 'the bond target is two million'

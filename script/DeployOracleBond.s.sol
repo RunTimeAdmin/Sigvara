@@ -21,7 +21,7 @@ import "../src/SigvaraOracleBond.sol";
  *
  * Required env:
  *   DEPLOYER_PRIVATE_KEY
- *   SVR_ADDRESS          — stake-token token
+ *   SVR_ADDRESS          — the SVR token
  * Optional env (default to the deployer, but the two must differ: the registry refuses one address
  * as both slasher and payee, so state at least one of them):
  *   SLASHER_ADDRESS       — granted SLASHER_ROLE (governance/committee)
