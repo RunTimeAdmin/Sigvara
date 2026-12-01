@@ -208,10 +208,17 @@ function init(cfg, deps = {}) {
   // absent, the oracle scores every agent as before (testnet default).
   feeContract = deps.feeContract ??
     (cfg.feeRegistryAddress ? new ethers.Contract(cfg.feeRegistryAddress, FEE_ABI, wallet) : null);
+  makeStakeView = deps.makeStakeView ?? ((address) => new ethers.Contract(address, STAKE_VIEW_ABI, provider));
+  resetStakeViewCache();
 }
 
-// Clears in-memory scan state — used between tests, not called in production.
-function resetStakeViewCache() { stakeViewContract = undefined; }
+// Forgets the stake views read so far. init calls it, and tests call it between cases.
+function resetStakeViewCache() {
+  stakeViewContract = undefined;
+  stakeViews.clear();
+  stakeViewBlock = null;
+  stakeViewAtBlock = null;
+}
 
 function reset() {
   lastScannedBlock = null;
@@ -659,8 +666,17 @@ function getProvider() {
   return provider;
 }
 
-// Resolved once: the identity registry's stake view never changes after wiring.
+// The identity registry's stake view: the staking contract it asks whether an agent holds the minimum stake. The admin
+// can repoint it (SigvaraIdentity.setStakeView, which logs StakeViewSet), as Arc testnet's move to a new staking
+// contract will (docs/adr/0015-agent-stake-in-usdc.md, section 7, step 4). Reads at the head use the view resolved here,
+// which readBondChanges forgets when it sees StakeViewSet. A read at a past block uses the view that block had
+// (stakeViewAt).
 let stakeViewContract;
+let makeStakeView;
+// address => the view's contract, so a view read again, at the head or at a block, is not made twice.
+const stakeViews = new Map();
+let stakeViewBlock = null;
+let stakeViewAtBlock = null;
 
 /**
  * Whether the agent holds the minimum bond.
@@ -682,13 +698,27 @@ async function isBonded(didHash) {
 }
 
 async function resolveStakeView() {
-  if (stakeViewContract === undefined) {
-    const addr = await identityContract.stakeView();
-    stakeViewContract = addr && addr !== ethers.ZeroAddress
-      ? new ethers.Contract(addr, STAKE_VIEW_ABI, provider)
-      : null;
-  }
+  if (stakeViewContract === undefined) stakeViewContract = stakeViewFor(await identityContract.stakeView());
   return stakeViewContract;
+}
+
+// The stake view as of `blockTag`, read once for each block asked about. A snapshot from before a repointing reads the
+// contract that was the view then: the current one may not have existed at that block, and a read there fails.
+function stakeViewAt(blockTag) {
+  if (blockTag !== stakeViewBlock || stakeViewAtBlock === null) {
+    stakeViewBlock = blockTag;
+    const read = identityContract.stakeView({ blockTag }).then(stakeViewFor);
+    stakeViewAtBlock = read;
+    read.catch(() => { if (stakeViewAtBlock === read) stakeViewAtBlock = null; });
+  }
+  return stakeViewAtBlock;
+}
+
+function stakeViewFor(address) {
+  if (!address || address === ethers.ZeroAddress) return null;
+  const key = String(address).toLowerCase();
+  if (!stakeViews.has(key)) stakeViews.set(key, makeStakeView(address));
+  return stakeViews.get(key);
 }
 
 // What can carry an agent across the minimum stake (bond-watch.js): its stake going in or out, a slash, and a status
@@ -701,20 +731,24 @@ const BOND_TOPICS = [
 ].map((s) => ethers.id(s));
 const MINIMUM_STAKE_TOPIC = ethers.id('MinimumStakeUpdated(uint256)');
 const STATUS_TOPIC = ethers.id('AgentStatusUpdated(bytes32,uint8)');
+const STAKE_VIEW_SET_TOPIC = ethers.id('StakeViewSet(address)');
 
 /**
  * The agents whose bond may have changed in blocks [from, to], as { agents: Set of lowercased didHashes,
  * minimumChanged }, from the stake view's logs (the staking contract) and the identity registry's. Read LOG_CHUNK_SIZE
  * blocks at a time, halving a span the node refuses. With no stake view isBonded passes everyone, so nothing is read.
+ * A new stake view moves every agent's bond at once, as a new minimum does, so StakeViewSet sets minimumChanged too, and
+ * the view at the head is read again on next use.
  */
 async function readBondChanges(from, to) {
   const out = { agents: new Set(), minimumChanged: false };
   const view = await readWithBackoff('stake view', resolveStakeView);
   if (!view) return out;
   const filters = [
-    { address: cfg_.identityAddress, topics: [[STATUS_TOPIC]] },
+    { address: cfg_.identityAddress, topics: [[STATUS_TOPIC, STAKE_VIEW_SET_TOPIC]] },
     { address: await view.getAddress(), topics: [[...BOND_TOPICS, MINIMUM_STAKE_TOPIC]] },
   ];
+  let repointed = false;
   for (let start = from; start <= to; start += cfg_.logChunkSize) {
     const end = Math.min(start + cfg_.logChunkSize - 1, to);
     for (const filter of filters) {
@@ -724,10 +758,15 @@ async function readBondChanges(from, to) {
       );
       for (const log of logs) {
         if (log.topics[0] === MINIMUM_STAKE_TOPIC) out.minimumChanged = true;
+        else if (log.topics[0] === STAKE_VIEW_SET_TOPIC) repointed = true;
         else if (log.topics[1]) out.agents.add(log.topics[1].toLowerCase());
       }
     }
     if (end < to) await sleep(400);
+  }
+  if (repointed) {
+    out.minimumChanged = true;
+    stakeViewContract = undefined;
   }
   return out;
 }
@@ -777,7 +816,7 @@ async function readStandingAt(address, blockTag) {
     : await readWithBackoff('reviewer did', () => identityContract.computeDidHash(address), RETRIES, anyError);
   const id = await readWithBackoff('reviewer identity', () => identityContract.getIdentity(didHash, at), RETRIES, anyError);
   if (Number(id.registeredAt) === 0) return { registered: false };
-  const view = await readWithBackoff('stake view', resolveStakeView);
+  const view = await readWithBackoff('stake view', () => stakeViewAt(blockTag), RETRIES, anyError);
   const [matured, bonded] = await Promise.all([
     readWithBackoff('reviewer score', () => reputationContract.getTotalScore(didHash, at), RETRIES, anyError),
     view ? readWithBackoff('reviewer bond', () => view.hasMinimumStake(didHash, at), RETRIES, anyError) : true,
