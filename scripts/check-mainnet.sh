@@ -36,9 +36,9 @@ fi
 RPC=${RPC:-arc_mainnet}
 ARTIFACT=deployments/5042.json
 
-WANT_STAKE_TOKEN=0x3600000000000000000000000000000000000000   # Arc's USDC, the stake token (docs/adr/0015)
+WANT_USDC=0x3600000000000000000000000000000000000000   # Arc's USDC, the stake and bond token (docs/adr/0015, 0016)
 WANT_MIN_STAKE=$(cast parse-units 5 6)  # 5 USDC
-WANT_BOND=$(cast to-wei 2500000)        # 2,500,000 SVR
+WANT_BOND=$(cast parse-units 1000 6)    # 1,000 USDC
 WANT_CHALLENGE=604800                   # 7 days
 WANT_UNBONDING=1814400                  # 21 days
 WANT_SCORE_WINDOW=21600                 # 6 hours
@@ -105,7 +105,7 @@ summary() { [ $FAIL = 0 ] && echo "$1: all checks passed" || echo "$1: STOP, som
 # Pass the oracleBond address once reputation has been pointed at it; it is unset until then.
 check_core() {
   FAIL=0; load_artifact identity reputation staking
-  expect "staking.svrToken is USDC"       "$WANT_STAKE_TOKEN" "$(val $STAKING 'svrToken()(address)')"
+  expect "staking.svrToken is USDC"       "$WANT_USDC" "$(val $STAKING 'svrToken()(address)')"
   expect "staking.minimumStake"           "$WANT_MIN_STAKE"  "$(val $STAKING 'minimumStake()(uint256)')"
   expect "staking.challengePeriod"        "$WANT_CHALLENGE"  "$(val $STAKING 'challengePeriod()(uint256)')"
   expect "staking.unbondingPeriod"        "$WANT_UNBONDING"  "$(val $STAKING 'unbondingPeriod()(uint256)')"
@@ -154,7 +154,7 @@ check_core() {
 # registry. The name is older than the decision to leave epoch fees out of launch.
 check_bond_and_fees() {
   FAIL=0; load_artifact identity oracleBond
-  expect "oracleBond.svr is SVR"          "$SVR"              "$(val $BOND 'svr()(address)')"
+  expect "oracleBond.svr is USDC"         "$WANT_USDC"        "$(val $BOND 'svr()(address)')"
   expect "oracleBond.bondAmount"          "$WANT_BOND"        "$(val $BOND 'bondAmount()(uint256)')"
   expect "oracleBond.unbondingPeriod"     "$WANT_BOND_UNBONDING" "$(val $BOND 'unbondingPeriod()(uint256)')"
   expect "oracleBond.slashBeneficiary"    "$TREASURY"         "$(val $BOND 'slashBeneficiary()(address)')"

@@ -354,9 +354,9 @@ for (const f of docFiles()) {
     'scripts/check-mainnet.sh': whole(check, /WANT_MIN_STAKE=\$\(cast parse-units (\d+) 6\)/, 'scripts/check-mainnet.sh'),
   };
   const bond = {
-    'docs/token.md': whole(token, /`SigvaraOracleBond\.bondAmount`\s*\|\s*([\d,]+) SVR/, 'docs/token.md'),
-    'script/DeployOracleBond.s.sol': whole(read('script/DeployOracleBond.s.sol'), /MAINNET_BOND_AMOUNT\s*=\s*([\d_]+)e18;/, 'script/DeployOracleBond.s.sol'),
-    'scripts/check-mainnet.sh': whole(check, /WANT_BOND=\$\(cast to-wei (\d+)\)/, 'scripts/check-mainnet.sh'),
+    'docs/token.md': whole(token, /`SigvaraOracleBond\.bondAmount`\s*\|\s*([\d,]+) USDC/, 'docs/token.md'),
+    'script/DeployOracleBond.s.sol': whole(read('script/DeployOracleBond.s.sol'), /MAINNET_BOND_AMOUNT\s*=\s*([\d_]+)e6;/, 'script/DeployOracleBond.s.sol'),
+    'scripts/check-mainnet.sh': whole(check, /WANT_BOND=\$\(cast parse-units (\d+) 6\)/, 'scripts/check-mainnet.sh'),
   };
   for (const [label, figures] of [['minimum stake', stake], ['oracle bond', bond]]) {
     const values = Object.values(figures);

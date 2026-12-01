@@ -57,6 +57,8 @@ contract DeployOracleBond_Harness is DeployOracleBond {
     function floor() external pure returns (uint256) { return MIN_UNBONDING; }
     function ceiling() external pure returns (uint256) { return MAX_UNBONDING; }
     function bondTarget() external pure returns (uint256) { return MAINNET_BOND_AMOUNT; }
+    function bondCeiling() external pure returns (uint256) { return MAINNET_BOND_CEILING; }
+    function checkBondToken(address t) external view { _checkMainnetBondToken(t); }
 }
 
 contract DeployEpochFees_Harness is DeployEpochFees {
@@ -262,7 +264,8 @@ contract DeployScriptGuardsTest is Test {
     function test_theLaunchTargetsAreTheDocumentedOnes() public view {
         assertEq(h.minimumStakeTarget(), 5e6);
         assertEq(h.minimumStakeCeiling(), 1_000_000e6);
-        assertEq(b.bondTarget(), 2_500_000e18);
+        assertEq(b.bondTarget(), 1_000e6);
+        assertEq(b.bondCeiling(), 1_000_000e6);
     }
 
     /// Like the floors, the script carries copies of the ceilings, and this is what stops them drifting.
@@ -364,15 +367,15 @@ contract DeployScriptGuardsTest is Test {
 
     function test_oracleBond_mainnet_acceptsAStatedBondAmount() public {
         vm.chainId(5042);
-        b.checkBondAmount(2_500_000e18);
+        b.checkBondAmount(1_000e6);
     }
 
     /// The bond is what a corrupt oracle can lose, so a nominal figure that is not the testnet default
     /// weakens the deterrent exactly as the default would.
     function test_oracleBond_mainnet_refusesABondUnderTheTarget() public {
         vm.chainId(5042);
-        uint256 target = 2_500_000e18;
-        uint256[5] memory low = [uint256(0), 1, 25_000e18, 2_499_999e18, target - 1];
+        uint256 target = 1_000e6;
+        uint256[5] memory low = [uint256(0), 1, 25e6, 999e6, target - 1];
         for (uint256 i = 0; i < low.length; i++) {
             vm.expectRevert(
                 abi.encodeWithSelector(DeployOracleBond.BelowMainnetTarget.selector, "ORACLE_BOND_AMOUNT", low[i], target)
@@ -381,7 +384,69 @@ contract DeployScriptGuardsTest is Test {
         }
         b.checkBondAmount(target);
         b.checkBondAmount(target + 1);
-        b.checkBondAmount(10_000_000e18);
+        b.checkBondAmount(100_000e6);
+    }
+
+    /// The launch bond is in USDC's 6 decimals. Written in 18 by mistake it would ask every operator for a
+    /// trillion times as much, so a figure above the ceiling is refused. The ceiling itself is not.
+    function test_oracleBond_mainnet_refusesABondWrittenInEighteenDecimals() public {
+        vm.chainId(5042);
+        uint256 ceiling = 1_000_000e6;
+        uint256[4] memory high = [uint256(2_500_000e18), 1_000e18 + 1, 1e18, ceiling + 1];
+        for (uint256 i = 0; i < high.length; i++) {
+            vm.expectRevert(
+                abi.encodeWithSelector(DeployOracleBond.AboveCeiling.selector, "ORACLE_BOND_AMOUNT", high[i], ceiling)
+            );
+            b.checkBondAmount(high[i]);
+        }
+        b.checkBondAmount(ceiling);
+    }
+
+    // ---- the bond token (docs/adr/0016-operator-bond-in-usdc.md)
+
+    address constant BOND_USDC = 0x3600000000000000000000000000000000000000;
+
+    function test_oracleBond_mainnet_refusesAnUnsetBondToken() public {
+        vm.chainId(5042);
+        vm.expectRevert(DeployOracleBond.BondTokenNotSet.selector);
+        b.checkBondToken(address(0));
+    }
+
+    /// Only Arc's USDC: not SVR, not another 6-decimal token, not an account or a contract.
+    function test_oracleBond_mainnet_refusesAnyBondTokenButArcUsdc() public {
+        vm.chainId(5042);
+        address[4] memory others = [makeAddr("eoa"), address(new Token18()), address(new Token6()), address(b)];
+        for (uint256 i = 0; i < others.length; i++) {
+            vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, others[i]));
+            b.checkBondToken(others[i]);
+        }
+    }
+
+    /// USDC's address is refused unless it answers as a 6-decimal token: with no code there, with code that
+    /// reverts, with code that answers nothing, or with 18 decimals.
+    function test_oracleBond_mainnet_refusesArcUsdcThatDoesNotAnswerAsSixDecimals() public {
+        vm.chainId(5042);
+        vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, BOND_USDC));
+        b.checkBondToken(BOND_USDC);
+        address[3] memory codes = [address(new NoFallback()), address(new SilentContract()), address(new Token18())];
+        for (uint256 i = 0; i < codes.length; i++) {
+            vm.etch(BOND_USDC, codes[i].code);
+            vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, BOND_USDC));
+            b.checkBondToken(BOND_USDC);
+        }
+    }
+
+    function test_oracleBond_mainnet_acceptsArcUsdc() public {
+        vm.chainId(5042);
+        vm.etch(BOND_USDC, address(new Token6()).code);
+        b.checkBondToken(BOND_USDC);
+    }
+
+    function test_oracleBond_testnet_stillAcceptsAnyBondToken() public {
+        vm.chainId(5042002);
+        b.checkBondToken(address(0));
+        b.checkBondToken(address(new Token18()));
+        b.checkBondToken(address(new Token6()));
     }
 
     function test_oracleBond_testnet_stillAcceptsAnyBondAmount() public {
@@ -754,53 +819,67 @@ contract DeployScriptRunTest is Test {
         assertEq(address(SigvaraStaking(staking).svrToken()), rehearsalToken, "the named stake token is held");
         assertEq(d.svrToken(), address(0), "no faucet token without need");
 
-        // EpochFees on mainnet: refused, whatever the inputs. The module is left out of launch
-        // (docs/adr/0005), so even separated roles and a bond registry, which used to deploy, are
-        // turned away.
-        DeployEpochFees e = new DeployEpochFees();
-        address bond = makeAddr("bond");
-        vm.chainId(5042);
-        vm.setEnv("SVR_ADDRESS", vm.toString(svr));
-        vm.setEnv("IDENTITY_ADDRESS", vm.toString(makeAddr("identity")));
-        vm.setEnv("EPOCH_FEE", "");
-        vm.setEnv("ORACLE_ADDRESS", vm.toString(oracle));
-        vm.setEnv("REWARD_POOL", vm.toString(pool));
-        vm.setEnv("OPERATOR_BOND", vm.toString(bond));
-        vm.setEnv("EPOCH_LENGTH", "");
-        vm.expectRevert(DeployEpochFees.EpochFeesDeferredOnMainnet.selector);
-        e.run();
+        // A scope of its own, so its locals are gone before the bond registry's section, which reads the
+        // earliest ones again (the function is near the stack limit).
+        {
+            // EpochFees on mainnet: refused, whatever the inputs. The module is left out of launch
+            // (docs/adr/0005), so even separated roles and a bond registry, which used to deploy, are
+            // turned away.
+            DeployEpochFees e = new DeployEpochFees();
+            address bond = makeAddr("bond");
+            vm.chainId(5042);
+            vm.setEnv("SVR_ADDRESS", vm.toString(svr));
+            vm.setEnv("IDENTITY_ADDRESS", vm.toString(makeAddr("identity")));
+            vm.setEnv("EPOCH_FEE", "");
+            vm.setEnv("ORACLE_ADDRESS", vm.toString(oracle));
+            vm.setEnv("REWARD_POOL", vm.toString(pool));
+            vm.setEnv("OPERATOR_BOND", vm.toString(bond));
+            vm.setEnv("EPOCH_LENGTH", "");
+            vm.expectRevert(DeployEpochFees.EpochFeesDeferredOnMainnet.selector);
+            e.run();
 
-        // Testnet still deploys it, and sets the epoch length and the registry, which are not
-        // part of initialize.
-        vm.chainId(5042002);
-        vm.recordLogs();
-        e.run();
-        address fees = _emitterOf(vm.getRecordedLogs(), keccak256("EpochLengthUpdated(uint256)"));
-        assertTrue(fees != address(0), "the epoch length was set");
-        assertEq(SigvaraEpochFees(fees).epochLength(), 1 days, "the default is one day");
-        assertEq(address(SigvaraEpochFees(fees).operatorBond()), bond);
+            // Testnet still deploys it, and sets the epoch length and the registry, which are not
+            // part of initialize.
+            vm.chainId(5042002);
+            vm.recordLogs();
+            e.run();
+            address fees = _emitterOf(vm.getRecordedLogs(), keccak256("EpochLengthUpdated(uint256)"));
+            assertTrue(fees != address(0), "the epoch length was set");
+            assertEq(SigvaraEpochFees(fees).epochLength(), 1 days, "the default is one day");
+            assertEq(address(SigvaraEpochFees(fees).operatorBond()), bond);
 
-        // And an explicit epoch length is used.
-        vm.setEnv("EPOCH_LENGTH", "21600");
-        vm.recordLogs();
-        e.run();
-        fees = _emitterOf(vm.getRecordedLogs(), keccak256("EpochLengthUpdated(uint256)"));
-        assertEq(SigvaraEpochFees(fees).epochLength(), 6 hours);
+            // And an explicit epoch length is used.
+            vm.setEnv("EPOCH_LENGTH", "21600");
+            vm.recordLogs();
+            e.run();
+            fees = _emitterOf(vm.getRecordedLogs(), keccak256("EpochLengthUpdated(uint256)"));
+            assertEq(SigvaraEpochFees(fees).epochLength(), 6 hours);
+        }
 
-        // OracleBond on mainnet: the default bond amount is refused, a stated one deploys.
+        // OracleBond on mainnet: the bond token must be Arc's USDC (docs/adr/0016), so an unset one and SVR are
+        // refused, even with SVR_ADDRESS set.
         vm.chainId(5042);
         DeployOracleBond ob = new DeployOracleBond();
         vm.setEnv("SLASHER_ADDRESS", vm.toString(makeAddr("slasher")));
         vm.setEnv("SLASH_BENEFICIARY", vm.toString(makeAddr("beneficiary")));
         vm.setEnv("ORACLE_BOND_AMOUNT", "");
         vm.setEnv("ORACLE_UNBONDING", "");
+        vm.setEnv("BOND_TOKEN_ADDRESS", "");
+        vm.expectRevert(DeployOracleBond.BondTokenNotSet.selector);
+        ob.run();
+        vm.setEnv("BOND_TOKEN_ADDRESS", vm.toString(svr));
+        vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, svr));
+        ob.run();
+
+        // With USDC as the bond token: the default bond amount is refused, a stated one deploys.
+        vm.setEnv("BOND_TOKEN_ADDRESS", vm.toString(USDC));
         vm.expectRevert(
             abi.encodeWithSelector(DeployOracleBond.DefaultAmountOnMainnet.selector, "ORACLE_BOND_AMOUNT", 1_000e18)
         );
         ob.run();
 
         // A stated bond amount with an unbonding period under the floor: refused, by name.
-        vm.setEnv("ORACLE_BOND_AMOUNT", vm.toString(uint256(2_500_000e18)));
+        vm.setEnv("ORACLE_BOND_AMOUNT", vm.toString(uint256(1_000e6)));
         vm.setEnv("ORACLE_UNBONDING", "3600");
         vm.expectRevert(
             abi.encodeWithSelector(DeployOracleBond.PeriodBelowFloor.selector, "ORACLE_UNBONDING", 3600, 1 days)
@@ -830,12 +909,31 @@ contract DeployScriptRunTest is Test {
         ob.run();
         address obProxy = _emitterOf(vm.getRecordedLogs(), keccak256("RoleGranted(bytes32,address,address)"));
         assertTrue(obProxy != address(0), "the bond registry was deployed");
-        assertEq(SigvaraOracleBond(obProxy).bondAmount(), 2_500_000e18, "the stated bond amount is the one used");
+        assertEq(SigvaraOracleBond(obProxy).bondAmount(), 1_000e6, "the stated bond amount is the one used");
+        assertEq(address(SigvaraOracleBond(obProxy).svr()), USDC, "the bond token is Arc's USDC");
         assertTrue(
             SigvaraOracleBond(obProxy).hasRole(keccak256("GUARDIAN_ROLE"), makeAddr("guardian")),
             "the guardian can pause new bonds"
         );
         assertEq(SigvaraOracleBond(obProxy).slashBeneficiary(), treasury, "slashed bonds go to the treasury timelock");
+
+        // Testnet with no bond token named: the registry holds the SVR token from SVR_ADDRESS, as it always has.
+        vm.chainId(5042002);
+        vm.setEnv("BOND_TOKEN_ADDRESS", "");
+        vm.setEnv("SVR_ADDRESS", vm.toString(svr));
+        vm.setEnv("ORACLE_BOND_AMOUNT", "");
+        vm.recordLogs();
+        ob.run();
+        obProxy = _emitterOf(vm.getRecordedLogs(), keccak256("RoleGranted(bytes32,address,address)"));
+        assertEq(address(SigvaraOracleBond(obProxy).svr()), svr, "off mainnet the SVR token, unless one is named");
+
+        // Testnet with a bond token named, as the rehearsal of the mainnet deploy runs: the registry holds it.
+        vm.setEnv("BOND_TOKEN_ADDRESS", vm.toString(rehearsalToken));
+        vm.setEnv("ORACLE_BOND_AMOUNT", vm.toString(uint256(1_000e6)));
+        vm.recordLogs();
+        ob.run();
+        obProxy = _emitterOf(vm.getRecordedLogs(), keccak256("RoleGranted(bytes32,address,address)"));
+        assertEq(address(SigvaraOracleBond(obProxy).svr()), rehearsalToken, "the named bond token is held");
 
         // Leave the process environment as found, except DEPLOYER_PRIVATE_KEY. forge runs test
         // contracts in parallel threads of one process, and test/SplitAuthority.t.sol sets that
@@ -846,6 +944,7 @@ contract DeployScriptRunTest is Test {
         vm.setEnv("EPOCH_LENGTH", "");
         vm.setEnv("SVR_ADDRESS", "");
         vm.setEnv("STAKE_TOKEN_ADDRESS", "");
+        vm.setEnv("BOND_TOKEN_ADDRESS", "");
         vm.setEnv("ORACLE_ADDRESS", "");
         vm.setEnv("COMMITTEE_ADDRESS", "");
         vm.setEnv("UNBONDING_PERIOD", "");

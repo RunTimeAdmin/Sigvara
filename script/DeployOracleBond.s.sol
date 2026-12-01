@@ -21,16 +21,21 @@ import "../src/SigvaraOracleBond.sol";
  *
  * Required env:
  *   DEPLOYER_PRIVATE_KEY
- *   SVR_ADDRESS          — the SVR token
+ *   BOND_TOKEN_ADDRESS     the ERC-20 the bond registry holds. Required on mainnet, where it must be
+ *                          Arc's USDC (docs/adr/0016-operator-bond-in-usdc.md). When unset elsewhere,
+ *                          the registry holds the SVR token, and SVR_ADDRESS is required.
+ *   SVR_ADDRESS          — the SVR token. Not read on mainnet.
  * Optional env (default to the deployer, but the two must differ: the registry refuses one address
  * as both slasher and payee, so state at least one of them):
  *   SLASHER_ADDRESS       — granted SLASHER_ROLE (governance/committee)
  *   SLASH_BENEFICIARY     — destination for slashed bonds (defaults to deployer). On mainnet it must
  *                           be the treasury timelock, made with PHASE=deploy-treasury in
  *                           script/SplitAuthority.s.sol: a plain account is refused
- *   ORACLE_BOND_AMOUNT    — minimum bond in wei (default 1,000 SVR; the default is refused on
- *                           mainnet, so state the number there, and it may not be under the
- *                           published 2,500,000 SVR)
+ *   ORACLE_BOND_AMOUNT    — minimum bond in the bond token's smallest unit (default 1,000 tokens of
+ *                           18 decimals, so state it for any other bond token, as a rehearsal on
+ *                           testnet USDC must; refused on mainnet). On mainnet it is in USDC's 6
+ *                           decimals, at least the published 1,000 USDC (1000000000) and at most
+ *                           1,000,000 USDC, so that a figure written in 18 decimals is refused.
  *   ORACLE_UNBONDING      — unbonding cooldown seconds (default 7 days; between 1 and 90 days)
  *   GUARDIAN_ADDRESS        the key granted GUARDIAN_ROLE. It can pause new bonds for three days
  *                           at a time, and nothing else. Required on mainnet, where it may not be
@@ -44,9 +49,18 @@ contract DeployOracleBond is Script {
     uint256 constant DEFAULT_UNBONDING = 7 days;
     uint256 constant ARC_MAINNET = 5042;
 
-    /// The bond the published launch asks of an operator (docs/token.md): 2,500,000 SVR. Refused below on
-    /// mainnet, for the reason Deploy.s.sol refuses a minimum stake under its own target.
-    uint256 constant MAINNET_BOND_AMOUNT = 2_500_000e18;
+    /// Arc's USDC: the ERC-20 interface to the native balance, 6 decimals. The mainnet bond token
+    /// (docs/adr/0016-operator-bond-in-usdc.md).
+    address constant ARC_USDC = 0x3600000000000000000000000000000000000000;
+
+    /// The bond the published launch asks of an operator (docs/token.md): 1,000 USDC, in USDC's 6 decimals.
+    /// Refused below on mainnet, for the reason Deploy.s.sol refuses a minimum stake under its own target.
+    uint256 constant MAINNET_BOND_AMOUNT = 1_000e6;
+
+    /// The most a launch bond may be on mainnet: 1,000,000 USDC, the ceiling Deploy.s.sol puts on the minimum
+    /// stake. Far above the launch figure and far below one written in 18 decimals, so a bond meant for an
+    /// 18-decimal token, which no operator could post, is refused before anything is sent.
+    uint256 constant MAINNET_BOND_CEILING = 1_000_000e6;
 
     /// The floor SigvaraOracleBond enforces in its initializer and setter. test/DeployScripts.t.sol
     /// pins it to the contract's own constant.
@@ -70,18 +84,21 @@ contract DeployOracleBond is Script {
     error TreasuryNotATimelock(address treasury);
     error TreasuryDelayTooShort(address treasury, uint256 delay, uint256 floor);
     error TreasuryAnswersToTheDeployer(address treasury);
+    error BondTokenNotSet();
+    error BondTokenInvalid(address token);
 
     function run() external {
         uint256 deployerKey = vm.envUint("DEPLOYER_PRIVATE_KEY");
         address deployer = vm.addr(deployerKey);
 
-        address svr        = vm.envAddress("SVR_ADDRESS");
+        address bondToken   = _bondToken();
         address slasher     = vm.envOr("SLASHER_ADDRESS", deployer);
         address beneficiary = vm.envOr("SLASH_BENEFICIARY", deployer);
         uint256 bondAmount  = vm.envOr("ORACLE_BOND_AMOUNT", DEFAULT_BOND);
         uint256 unbonding   = vm.envOr("ORACLE_UNBONDING", DEFAULT_UNBONDING);
 
         _checkRoleSeparation(deployer, slasher, beneficiary);
+        _checkMainnetBondToken(bondToken);
         _checkMainnetBondAmount(bondAmount);
         _checkMainnetUnbonding(unbonding);
         address guardian = vm.envOr("GUARDIAN_ADDRESS", address(0));
@@ -95,7 +112,7 @@ contract DeployOracleBond is Script {
             address(impl),
             abi.encodeCall(
                 SigvaraOracleBond.initialize,
-                (deployer, slasher, svr, bondAmount, unbonding, beneficiary)
+                (deployer, slasher, bondToken, bondAmount, unbonding, beneficiary)
             )
         )));
         // The pause guardian, granted while the deployer still holds the admin role.
@@ -103,7 +120,7 @@ contract DeployOracleBond is Script {
 
         vm.stopBroadcast();
 
-        require(address(bond.svr()) == svr, "svr not set");
+        require(address(bond.svr()) == bondToken, "bond token not set");
         require(bond.bondAmount() == bondAmount, "bondAmount not set");
         require(bond.hasRole(bond.SLASHER_ROLE(), slasher), "slasher role not granted");
 
@@ -114,11 +131,32 @@ contract DeployOracleBond is Script {
         console2.log("Slasher:           ", slasher);
         console2.log("Slash beneficiary: ", beneficiary);
         console2.log("Guardian:          ", guardian);
-        console2.log("Bond amount (wei): ", bondAmount);
+        console2.log("Bond amount (units):", bondAmount);
         console2.log("Unbonding (s):     ", unbonding);
-        console2.log("SVR:              ", svr);
+        console2.log("Bond token:        ", bondToken);
 
         _recordAddress(address(bond));
+    }
+
+    /// @dev BOND_TOKEN_ADDRESS names the token the registry holds, Arc's USDC on mainnet. Off mainnet, with it
+    ///      unset, the registry holds the SVR token from SVR_ADDRESS, as it always has on testnet.
+    function _bondToken() internal view returns (address token) {
+        token = vm.envOr("BOND_TOKEN_ADDRESS", address(0));
+        if (token == address(0) && block.chainid != ARC_MAINNET) token = vm.envAddress("SVR_ADDRESS");
+    }
+
+    /// @dev Mainnet only. The bond token is fixed at initialize with no setter, so a wrong one is a
+    ///      redeployment or a migration. ADR 0016 makes it Arc's USDC, and MAINNET_BOND_AMOUNT is written for
+    ///      USDC's 6 decimals, so the script refuses to run without it, with any other address (SVR
+    ///      included), or if that address does not answer as a 6-decimal token.
+    function _checkMainnetBondToken(address token) internal view {
+        if (block.chainid != ARC_MAINNET) return;
+        if (token == address(0)) revert BondTokenNotSet();
+        if (token != ARC_USDC) revert BondTokenInvalid(token);
+        // A low-level call, not try/catch, for the reason Deploy.s.sol gives: a return value that does
+        // not decode cannot be caught.
+        (bool ok, bytes memory ret) = token.staticcall(abi.encodeWithSignature("decimals()"));
+        if (!ok || ret.length != 32 || abi.decode(ret, (uint256)) != 6) revert BondTokenInvalid(token);
     }
 
     /// @dev Mainnet only. A forgotten ORACLE_BOND_AMOUNT leaves the testnet default, which is a
@@ -127,12 +165,16 @@ contract DeployOracleBond is Script {
     ///      admin can raise it with a setter afterwards, but the first weeks would run on the
     ///      wrong figure, so the default is refused and the number has to be stated. It must also
     ///      reach the published launch figure: any other nominal amount passes the default check
-    ///      and weakens the deterrent just the same.
+    ///      and weakens the deterrent just the same. And it must stay under the ceiling, since the
+    ///      figure is in USDC's 6 decimals and one written in 18 would ask a trillion times as much.
     function _checkMainnetBondAmount(uint256 bondAmount) internal view {
         if (block.chainid != ARC_MAINNET) return;
         if (bondAmount == DEFAULT_BOND) revert DefaultAmountOnMainnet("ORACLE_BOND_AMOUNT", bondAmount);
         if (bondAmount < MAINNET_BOND_AMOUNT) {
             revert BelowMainnetTarget("ORACLE_BOND_AMOUNT", bondAmount, MAINNET_BOND_AMOUNT);
+        }
+        if (bondAmount > MAINNET_BOND_CEILING) {
+            revert AboveCeiling("ORACLE_BOND_AMOUNT", bondAmount, MAINNET_BOND_CEILING);
         }
     }
 
