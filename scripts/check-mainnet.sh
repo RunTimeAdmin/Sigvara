@@ -10,7 +10,7 @@
 #
 # What you must export first. These come from you, not from the artifact, so that a wrong
 # artifact cannot vouch for itself:
-#   SVR        the published SVR token address (docs/token.md)
+#   SVR        the published SVR token address (docs/token.md), read only by the optional epochFees check
 #   DEPLOYER   the address of the deploy key
 #   ORACLE     the oracle wallet
 #   COMMITTEE  the committee multisig

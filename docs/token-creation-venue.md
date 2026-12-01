@@ -1,10 +1,14 @@
 # SVR Token Creation Venue
 
+> Written before SVR launched, when it was planned as the agent stake and the oracle bond.
+> [ADR 0015](adr/0015-agent-stake-in-usdc.md) and [ADR 0016](adr/0016-operator-bond-in-usdc.md) later moved both to USDC, so what
+> follows about stakes and bonds is the reasoning of that time, not the plan for mainnet.
+
 Short answer: it matters, and the venue is not interchangeable.
 
 ## The requirement
 
-SVR would be consumed by a contract on Arc: `SigvaraEpochFees`, if it is deployed with SVR, takes the token by address at initialization and treats it as a plain `IERC20`. It is not deployed at launch ([ADR 0005](adr/0005-governance-and-emergency-powers.md)), and the agent stake and the oracle bond are held in USDC on mainnet ([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)). That accounting path assumes the token's transfers are cheap, final, and native to the same chain the registries run on.
+SVR will be consumed by contracts that live on Arc: `SigvaraStaking` and `SigvaraOracleBond` take the token by address at initialization and treat it as a plain `IERC20`, and so does `SigvaraEpochFees`, which is not deployed at launch ([ADR 0005](adr/0005-governance-and-emergency-powers.md)). The bond is the deterrent, the stake is the gate, the epoch fee will be the meter. All three accounting paths assume the token's transfers are cheap, final, and native to the same chain the registries run on.
 
 ## Why Arc, not elsewhere
 

@@ -404,8 +404,6 @@ contract DeployScriptGuardsTest is Test {
 
     // ---- the bond token (docs/adr/0016-operator-bond-in-usdc.md)
 
-    address constant BOND_USDC = 0x3600000000000000000000000000000000000000;
-
     function test_oracleBond_mainnet_refusesAnUnsetBondToken() public {
         vm.chainId(5042);
         vm.expectRevert(DeployOracleBond.BondTokenNotSet.selector);
@@ -426,20 +424,20 @@ contract DeployScriptGuardsTest is Test {
     /// reverts, with code that answers nothing, or with 18 decimals.
     function test_oracleBond_mainnet_refusesArcUsdcThatDoesNotAnswerAsSixDecimals() public {
         vm.chainId(5042);
-        vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, BOND_USDC));
-        b.checkBondToken(BOND_USDC);
+        vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, USDC));
+        b.checkBondToken(USDC);
         address[3] memory codes = [address(new NoFallback()), address(new SilentContract()), address(new Token18())];
         for (uint256 i = 0; i < codes.length; i++) {
-            vm.etch(BOND_USDC, codes[i].code);
-            vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, BOND_USDC));
-            b.checkBondToken(BOND_USDC);
+            vm.etch(USDC, codes[i].code);
+            vm.expectRevert(abi.encodeWithSelector(DeployOracleBond.BondTokenInvalid.selector, USDC));
+            b.checkBondToken(USDC);
         }
     }
 
     function test_oracleBond_mainnet_acceptsArcUsdc() public {
         vm.chainId(5042);
-        vm.etch(BOND_USDC, address(new Token6()).code);
-        b.checkBondToken(BOND_USDC);
+        vm.etch(USDC, address(new Token6()).code);
+        b.checkBondToken(USDC);
     }
 
     function test_oracleBond_testnet_stillAcceptsAnyBondToken() public {
@@ -788,6 +786,13 @@ contract DeployScriptRunTest is Test {
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         SigvaraStaking(staking).initializeV2(30 days);
 
+        // Testnet: a stake token that is not an address is refused rather than read as unset.
+        vm.chainId(5042002);
+        _env(address(0), oracle, committee, 21 days);
+        vm.setEnv("STAKE_TOKEN_ADDRESS", "0xnot-an-address");
+        vm.expectRevert();
+        d.run();
+
         // Testnet: an unset token still means the faucet token, and initializeV2 is used up there too.
         vm.chainId(5042002);
         _env(address(0), oracle, committee, 21 days);
@@ -916,6 +921,12 @@ contract DeployScriptRunTest is Test {
             "the guardian can pause new bonds"
         );
         assertEq(SigvaraOracleBond(obProxy).slashBeneficiary(), treasury, "slashed bonds go to the treasury timelock");
+
+        // Testnet: a bond token that is not an address is refused rather than read as unset.
+        vm.chainId(5042002);
+        vm.setEnv("BOND_TOKEN_ADDRESS", "0xnot-an-address");
+        vm.expectRevert();
+        ob.run();
 
         // Testnet with no bond token named: the registry holds the SVR token from SVR_ADDRESS, as it always has.
         vm.chainId(5042002);

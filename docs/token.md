@@ -106,9 +106,9 @@ direct open-market purchases. Every claim and purchase is disclosed the same day
 Treasury SVR is spent only on the second to fourth uses below, and treasury USDC, until a
 buyback schedule is published, only on the fifth. The first is withdrawn and keeps its number:
 
-1. **Withdrawn: oracle operator bonds.** Treasury SVR posted and topped up bonds under
-   `SigvaraOracleBond` until the bonds moved to USDC, which each operator posts itself
-   ([ADR 0016](adr/0016-operator-bond-in-usdc.md)).
+1. **Withdrawn: oracle operator bonds.** This use let treasury SVR post and top up bonds under
+   `SigvaraOracleBond`. It was withdrawn when the bonds moved to USDC, which each operator
+   posts itself ([ADR 0016](adr/0016-operator-bond-in-usdc.md)).
 2. **Operator incentives** — paying admitted operators for epochs served, once
    a distribution mechanism exists. Today `distributeFees()` sends the
    non-burned fee share to a plain address and the spend is manual.

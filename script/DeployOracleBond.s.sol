@@ -21,10 +21,12 @@ import "../src/SigvaraOracleBond.sol";
  *
  * Required env:
  *   DEPLOYER_PRIVATE_KEY
+ * The bond token, from one of:
  *   BOND_TOKEN_ADDRESS     the ERC-20 the bond registry holds. Required on mainnet, where it must be
- *                          Arc's USDC (docs/adr/0016-operator-bond-in-usdc.md). When unset elsewhere,
- *                          the registry holds the SVR token, and SVR_ADDRESS is required.
- *   SVR_ADDRESS          — the SVR token. Not read on mainnet.
+ *                          Arc's USDC (docs/adr/0016-operator-bond-in-usdc.md). A value that is not an
+ *                          address is refused, on every chain.
+ *   SVR_ADDRESS          — the SVR token, which the registry holds when BOND_TOKEN_ADDRESS is unset.
+ *                          Read only then, and never on mainnet.
  * Optional env (default to the deployer, but the two must differ: the registry refuses one address
  * as both slasher and payee, so state at least one of them):
  *   SLASHER_ADDRESS       — granted SLASHER_ROLE (governance/committee)
@@ -131,9 +133,10 @@ contract DeployOracleBond is Script {
         console2.log("Slasher:           ", slasher);
         console2.log("Slash beneficiary: ", beneficiary);
         console2.log("Guardian:          ", guardian);
-        console2.log("Bond amount (units):", bondAmount);
+        console2.log("Bond amount:       ", bondAmount);
         console2.log("Unbonding (s):     ", unbonding);
         console2.log("Bond token:        ", bondToken);
+        _logDecimals(bondToken);
 
         _recordAddress(address(bond));
     }
@@ -141,8 +144,19 @@ contract DeployOracleBond is Script {
     /// @dev BOND_TOKEN_ADDRESS names the token the registry holds, Arc's USDC on mainnet. Off mainnet, with it
     ///      unset, the registry holds the SVR token from SVR_ADDRESS, as it always has on testnet.
     function _bondToken() internal view returns (address token) {
-        token = vm.envOr("BOND_TOKEN_ADDRESS", address(0));
-        if (token == address(0) && block.chainid != ARC_MAINNET) token = vm.envAddress("SVR_ADDRESS");
+        // Read as text, so that a value that is not an address is refused here rather than read as unset,
+        // which off mainnet would put the SVR token in the registry.
+        string memory named = vm.envOr("BOND_TOKEN_ADDRESS", string(""));
+        if (bytes(named).length != 0) return vm.parseAddress(named);
+        if (block.chainid != ARC_MAINNET) token = vm.envAddress("SVR_ADDRESS");
+    }
+
+    /// What to compare by eye before anything is sent: a 6-decimal token with ORACLE_BOND_AMOUNT left at the
+    /// 18-decimal default asks for more than any operator could post. The simulation prints it.
+    function _logDecimals(address token) internal view {
+        (bool ok, bytes memory ret) = token.staticcall(abi.encodeWithSignature("decimals()"));
+        if (ok && ret.length == 32) console2.log("Bond token decimals:", abi.decode(ret, (uint256)));
+        else console2.log("Bond token decimals: (unreadable)");
     }
 
     /// @dev Mainnet only. The bond token is fixed at initialize with no setter, so a wrong one is a
@@ -160,9 +174,9 @@ contract DeployOracleBond is Script {
     }
 
     /// @dev Mainnet only. A forgotten ORACLE_BOND_AMOUNT leaves the testnet default, which is a
-    ///      valid number and a very different deployment from the one intended: the bond is what
-    ///      an operator stands to lose, so a figure far too low weakens the deterrent. The
-    ///      admin can raise it with a setter afterwards, but the first weeks would run on the
+    ///      valid number and a very different deployment from the one intended: written for an
+    ///      18-decimal token, it asks a USDC bond for more than any operator could post. The
+    ///      admin can change it with a setter afterwards, but the first weeks would run on the
     ///      wrong figure, so the default is refused and the number has to be stated. It must also
     ///      reach the published launch figure: any other nominal amount passes the default check
     ///      and weakens the deterrent just the same. And it must stay under the ceiling, since the

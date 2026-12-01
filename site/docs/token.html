@@ -126,7 +126,7 @@
         <h3>Distribution</h3>
         <p>There is no team allocation, no treasury allocation, no vesting and no sale. The full supply enters the pool at launch, and the only way to hold SVR is to buy it there or earn it through the protocol.</p>
 
-        <p>The team's position is whatever it buys on the open market, starting at the opening price. Every acquisition is published here: amount, transaction, the address that holds it, and which of the five permitted purposes below it is held against. Launch-day buys are published the same day. There are no wallets holding SVR for the protocol that are not listed on this page.</p>
+        <p>The team's position is whatever it buys on the open market, starting at the opening price. Every acquisition is published here: amount, transaction, the address that holds it, and which of the permitted purposes below it is held against. Launch-day buys are published the same day. There are no wallets holding SVR for the protocol that are not listed on this page.</p>
 
         <p>The anti-snipe cap limits any single wallet to 3% of supply for the first 300 seconds. The team does not split buys across wallets to work around it. A position larger than that cap is accumulated afterwards, on the open market, disclosed as it is bought.</p>
 
@@ -194,7 +194,7 @@
 
         <p>Treasury SVR is spent only on the second to fourth uses below, and treasury USDC, until a buyback schedule is published, only on the fifth. The first is withdrawn and keeps its number:</p>
         <ol>
-          <li><b>Withdrawn: oracle operator bonds.</b> Treasury SVR posted and topped up bonds under <code>SigvaraOracleBond</code> until the bonds moved to USDC, which each operator posts itself (<a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/adr/0016-operator-bond-in-usdc.md" target="_blank" rel="noopener">ADR 0016</a>).</li>
+          <li><b>Withdrawn: oracle operator bonds.</b> This use let treasury SVR post and top up bonds under <code>SigvaraOracleBond</code>. It was withdrawn when the bonds moved to USDC, which each operator posts itself (<a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/adr/0016-operator-bond-in-usdc.md" target="_blank" rel="noopener">ADR 0016</a>).</li>
           <li><b>Operator incentives.</b> Paying admitted operators for epochs served, once a distribution mechanism exists. Today <code>distributeFees()</code> sends the non-burned fee share to a plain address and the spend is manual.</li>
           <li><b>Slashing-committee costs.</b> The operational cost of reviewing reports and filing slashes.</li>
           <li><b>Staking rewards</b>, under the rules below, and only those.</li>
@@ -227,7 +227,7 @@
         <h3>When the utility starts</h3>
         <p>The Sigvara registries deploy to Arc mainnet after an external audit, and none of them holds SVR. <code>SigvaraStaking</code> and <code>SigvaraOracleBond</code> are initialized with USDC, with <code>minimumStake</code> and <code>bondAmount</code> in USDC's 6 decimals (<a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/adr/0015-agent-stake-in-usdc.md" target="_blank" rel="noopener">ADR 0015</a>, <a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/adr/0016-operator-bond-in-usdc.md" target="_blank" rel="noopener">ADR 0016</a>), and <code>SigvaraEpochFees</code> is not deployed at launch. SVR's use in the protocol is what the treasury pays in it: staking rewards, once the programme above can run, operator incentives and the slashing committee's costs.</p>
 
-        <p>Arc testnet keeps using the faucet <code>SVRToken</code> for mechanics testing. That token carries the SVR name and symbol, anyone can mint it from an open faucet, it is worth nothing, and it is <b>not</b> this token. Testnet keeps using it until it moves to testnet USDC.</p>
+        <p>Arc testnet keeps using the faucet <code>SVRToken</code> for mechanics testing until it moves to testnet USDC. That token carries the SVR name and symbol, anyone can mint it from an open faucet, it is worth nothing, and it is <b>not</b> this token.</p>
 
         <h3>Mainnet parameters</h3>
         <div class="table-scroll">

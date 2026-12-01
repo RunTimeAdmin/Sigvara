@@ -40,7 +40,8 @@ import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
  * Optional env vars:
  *   STAKE_TOKEN_ADDRESS      the ERC-20 SigvaraStaking holds. Required on mainnet, where it
  *                            must be Arc's USDC (docs/adr/0015-agent-stake-in-usdc.md). When
- *                            unset elsewhere, staking holds the SVR token below.
+ *                            unset elsewhere, staking holds the SVR token below. A value that
+ *                            is not an address is refused, on every chain.
  *   SVR_ADDRESS            — an existing SVR token, recorded as svrToken in the artifact. Not
  *                            read on mainnet, where nothing this script deploys holds SVR.
  *                            When it and STAKE_TOKEN_ADDRESS are both unset elsewhere, the
@@ -141,7 +142,7 @@ contract Deploy is Script {
         uint256 unbondPeriod  = vm.envOr("UNBONDING_PERIOD",      DEFAULT_UNBONDING_PERIOD);
 
         _checkRoleSeparation(deployer, oracle, committee);
-        _checkMainnetStakeToken(vm.envOr("STAKE_TOKEN_ADDRESS", address(0)));
+        _checkMainnetStakeToken(_stakeTokenFromEnv());
         _checkMainnetPeriods(period, unbondPeriod, scoreWindow);
         _checkMainnetMaturityRate(vm.envOr("MATURITY_RATE_PER_DAY", DEFAULT_MATURITY_RATE));
         _checkMainnetMinimumStake(minStake);
@@ -352,13 +353,20 @@ contract Deploy is Script {
     // deploys the SVRToken testnet faucet token; staking holds the SVR token when no stake
     // token is named. Kept out of run() to stay under the stack limit.
     function _tokens(address deployer) internal returns (address stakeToken) {
-        stakeToken = vm.envOr("STAKE_TOKEN_ADDRESS", address(0));
+        stakeToken = _stakeTokenFromEnv();
         svrToken = block.chainid == ARC_MAINNET ? address(0) : vm.envOr("SVR_ADDRESS", address(0));
         if (block.chainid != ARC_MAINNET && svrToken == address(0) && stakeToken == address(0)) {
             svrToken = address(new SVRToken(deployer));
         }
         if (stakeToken == address(0)) stakeToken = svrToken;
         _logToken(stakeToken);
+    }
+
+    /// STAKE_TOKEN_ADDRESS, read as text so that a value that is not an address is refused here rather than
+    /// read as unset, which off mainnet would put the SVR token in staking.
+    function _stakeTokenFromEnv() internal view returns (address) {
+        string memory named = vm.envOr("STAKE_TOKEN_ADDRESS", string(""));
+        return bytes(named).length == 0 ? address(0) : vm.parseAddress(named);
     }
 
     /// What to compare by eye with the published token before anything is sent. The

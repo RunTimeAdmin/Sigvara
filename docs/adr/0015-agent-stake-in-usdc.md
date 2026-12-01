@@ -37,10 +37,10 @@ off chain to set `minBond`. No Sigvara contract reads one.
 There is also a ceiling. A floor of D dollars for each of N agents needs SVR's whole supply to be worth at least
 N times D, whatever the jobs are worth.
 
-[token.md](../token.md#why-the-stake-and-the-bond-are-in-usdc) already says the case for SVR
-is the operator bond's, and that the stake is not cover for a payer's loss. It also
-[fixes a review](../token.md#when-these-get-revisited) of both figures before the mainnet registries are deployed.
-This ADR is that review for the stake.
+[token.md at `ee81e9d`](https://github.com/RunTimeAdmin/Sigvara/blob/ee81e9d/docs/token.md#why-these-are-denominated-in-svr-not-dollars)
+already said the case for SVR was the operator bond's, and that the stake is not cover for a payer's loss. It
+also [fixed a review](https://github.com/RunTimeAdmin/Sigvara/blob/ee81e9d/docs/token.md#when-these-get-revisited)
+of both figures before the mainnet registries are deployed. This ADR is that review for the stake.
 
 An agent's operator deposits its stake and pays its gas (`src/SigvaraStaking.sol:331`), and on Arc gas is paid in
 USDC, so operators already hold it. Arc's USDC has an ERC-20 interface at

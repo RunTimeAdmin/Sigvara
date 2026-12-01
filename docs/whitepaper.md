@@ -572,7 +572,7 @@ The testnet bond was raised from 1,000 to 25,000 on 20 September 2026. The fauce
 10,000 per address per day, so a 1,000 bond was a tenth of one free claim and bonded
 nothing. Section 10 shows how to check every figure here against the chain.
 
-Both are held in USDC on mainnet. The stake gates who is scored and the bond is what a corrupt oracle loses, and what is at stake in
+The agent stake and the oracle bond are both held in USDC on mainnet. The stake gates who is scored and the bond is what a corrupt oracle loses, and what is at stake in
 both is paid in dollars: a payer's loss to an agent, or the paid work a corrupted score wins. A bond fixed in SVR would track that only if SVR's price followed what Sigvara is worth to corrupt, and nothing in SVR's design makes it ([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)). The stake is still not cover for a payer's loss ([token.md](token.md#why-the-stake-and-the-bond-are-in-usdc)). Governance
 reviews both before an operator run by another party is admitted. It also reviews the bond when a single attested settlement exceeds 20% of it,
 and both when active agents pass 250 and at minimum

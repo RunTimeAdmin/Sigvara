@@ -778,7 +778,7 @@ second, verify third. Full sequence in
 cast call <oracleBond proxy> "operators(address)(uint256,uint8,uint256)" <operator> --rpc-url arc_mainnet
 # setBondAmount needs DEFAULT_ADMIN_ROLE, which on mainnet is the Admin Safe, so no single key can send it.
 # Build the calldata here and submit it as a Safe transaction to the oracleBond proxy.
-cast calldata "setBondAmount(uint256)" <new floor wei>
+cast calldata "setBondAmount(uint256)" $(cast parse-units <new floor in whole USDC> 6)
 cast call <oracleBond proxy> "isActiveOperator(address)(bool)" <operator> --rpc-url arc_mainnet   # must stay true
 ```
 

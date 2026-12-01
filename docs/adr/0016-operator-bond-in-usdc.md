@@ -30,8 +30,9 @@ review.
 dollars: a score it inflates lets an agent pass a consumer's `isTrusted` check and be paid for jobs in USDC, and a score
 it deflates costs an honest agent its paid work. So the deterrent is worth what the bond is worth in dollars.
 
-**The case for SVR** ([token.md](../token.md#why-the-stake-and-the-bond-are-in-usdc)) is that a
-bond fixed in SVR scales with the payoff from attacking the protocol, because both track the same thing. That needs
+**The case for SVR**
+([token.md at `703c0bf`](https://github.com/RunTimeAdmin/Sigvara/blob/703c0bf/docs/token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc))
+was that a bond fixed in SVR scales with the payoff from attacking the protocol, because both track the same thing. That needs
 SVR's price to follow what Sigvara's scores are worth to corrupt, and nothing in SVR's design makes it. It is not a
 claim on revenue and not a governance token ([whitepaper](../whitepaper.md#6-the-token), section 6), no protocol fee
 is charged in it at launch, since `SigvaraEpochFees` is not deployed, and after ADR 0015 no agent needs it. Its price is
@@ -104,8 +105,9 @@ reputation registry then points at, or an upgrade that migrates every bond, and 
    token is decided when it is. token.md says today that scoring epochs will be charged in SVR once the module is
    deployed, and from now on says that this is decided with the module.
 8. **token.md says what SVR is for.** Its introduction, "When the utility starts" and "Not a promise" say that no launch
-   registry holds SVR, and that SVR is what the treasury pays staking rewards, operator incentives and the slashing
-   committee's costs in, and what epoch fees would be charged in if that module is deployed with it.
+   registry holds SVR and that SVR is what the treasury pays staking rewards, operator incentives and the slashing
+   committee's costs in, and its introduction says that whether epoch fees are charged in it is decided with that
+   module (decision 7).
 
 This decision does not rest on SVR's price, so no 30-day average is published with it.
 

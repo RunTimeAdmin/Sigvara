@@ -14,7 +14,7 @@ import "../src/SigvaraEpochFees.sol";
  * cannot do. The unit tests cover each contract on its own. This is the scenario that they
  * were all written for.
  *
- * Before the split the oracle's one key owned the 2,500,000 SVR bond, so a thief with it
+ * Before the split the oracle's one key owned the oracle bond, so a thief with it
  * could start an unbond and withdraw seven days later, could leave pending proposals that
  * finalized after the key was revoked, and could empty every prepaid fee balance in a loop.
  */

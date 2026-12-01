@@ -168,8 +168,8 @@ This ADR records what was decided about each, and what was left as a stated trus
     `script/DeployOracleBond.s.sol` a bond under 1,000 USDC or over 1,000,000 USDC on chain 5042, the figures published in
     `docs/token.md`. Refusing only the exact testnet default stopped a forgotten
     variable and let a nominal figure through that merely differed from it. The contracts' setters stay
-    free: both are parameters the admin Safe tunes after launch, and a floor in the contract would be
-    argued again with every change in the token's price. What is fixed is the launch. Starting lower is
+    free: both are parameters the admin Safe tunes after launch, and a floor in the contract would need
+    an upgrade whenever the figure is revisited. What is fixed is the launch. Starting lower is
     an edit to a constant in a script, which is reviewed like any change. After launch,
     `scripts/check-mainnet.sh` compares the live figures with the targets, and the admin lowering either
     later is visible on chain as `minimumStake` and `bondAmount`; the Reader's `collateralized` follows
