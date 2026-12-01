@@ -1,6 +1,6 @@
 # ADR 0005: Who can do what in an emergency, and who can stop whom
 
-**Status:** Accepted · 2026-10-22. Decision 11 amended 2026-12-01 by [ADR 0015](0015-agent-stake-in-usdc.md): the minimum stake is in USDC.
+**Status:** Accepted · 2026-10-22. Decision 11 amended 2026-12-01 by [ADR 0015](0015-agent-stake-in-usdc.md): the minimum stake is in USDC, and by [ADR 0016](0016-operator-bond-in-usdc.md): so is the operator bond, and the treasury no longer posts bonds.
 
 ## Context
 
@@ -165,11 +165,11 @@ This ADR records what was decided about each, and what was left as a stated trus
     confirmed by the signers, as for the other Safe checks.
 11. **The mainnet scripts hold the launch amounts as floors.** `script/Deploy.s.sol` refuses a minimum
     stake under 5 USDC, or over 1,000,000 USDC so that a figure written in 18 decimals is caught, and
-    `script/DeployOracleBond.s.sol` a bond under 2,500,000 SVR on chain 5042, the figures published in
+    `script/DeployOracleBond.s.sol` a bond under 1,000 USDC or over 1,000,000 USDC on chain 5042, the figures published in
     `docs/token.md`. Refusing only the exact testnet default stopped a forgotten
     variable and let a nominal figure through that merely differed from it. The contracts' setters stay
-    free: both are parameters the admin Safe tunes after launch, and a floor in the contract would be
-    argued again with every change in the token's price. What is fixed is the launch. Starting lower is
+    free: both are parameters the admin Safe tunes after launch, and a floor in the contract would need
+    an upgrade whenever the figure is revisited. What is fixed is the launch. Starting lower is
     an edit to a constant in a script, which is reviewed like any change. After launch,
     `scripts/check-mainnet.sh` compares the live figures with the targets, and the admin lowering either
     later is visible on chain as `minimumStake` and `bondAmount`; the Reader's `collateralized` follows
@@ -264,8 +264,8 @@ and its ceiling. That is a stated trust assumption, not an oversight:
 - A pause can be used against the protocol by a compromised guardian: it can close new registrations,
   deposits, proposals and bonds for three of every four days until the admin revokes it. That is a
   nuisance with an instant remedy, and the price of being able to stop a live bug while a fix is built.
-- Every treasury payment waits 48 hours from the Safe's scheduling transaction, an operator bond
-  top-up included, so one that cannot wait has to be planned two days ahead. The treasury depends on the
+- Every treasury payment waits 48 hours from the Safe's scheduling transaction, so one that cannot
+  wait has to be planned two days ahead. The treasury depends on the
   admin Safe's quorum as the upgrades do: if two signers can no longer sign, nothing leaves it.
 - Mainnet launches without `SigvaraEpochFees`. The oracle's `FEE_REGISTRY_ADDRESS` stays unset and the
   app's fee controls stay off, as they are on testnet today. Turning fees on later is a new deployment

@@ -30,7 +30,7 @@ As of 29 November 2026. This is the one list of what comes next. The [launch che
 | A limit on operators' total epoch spend, and the reads an unstaked registration adds | Done, 10 November 2026: an epoch sends at most `MAX_WRITES_PER_EPOCH` proposals, and an agent below the minimum stake is left out of the reads until a log names it ([#274](https://github.com/RunTimeAdmin/Sigvara/pull/274)). Both operators have run it since 11 November |
 | SVR launch through Tolly (checklist phase 3) | Done, 9 November 2026: the address is in [token.md](token.md) |
 | External audit, and fixing what it finds (phase 2) | Next, now that testnet runs the code it will read |
-| Registries on Arc mainnet with agent stakes in USDC and oracle bonds in SVR, mainnet keepers, pinned operators (phase 4) | After the audit's fixes |
+| Registries on Arc mainnet with agent stakes and oracle bonds in USDC, mainnet keepers, pinned operators (phase 4) | After the audit's fixes |
 
 Mainnet launches with payer outcomes positive only, as [ADR 0006](adr/0006-payer-signed-outcomes.md) allows. Arc testnet operators have taken a payer's "not delivered" since 11 November 2026 and hold it 7 days for the agent to refund ([ADR 0011](adr/0011-who-rules-negative-outcomes.md)). On mainnet, non-delivery cannot ground a slash (A3 in [ADR 0010](adr/0010-what-can-be-slashed.md)) until its operators take negatives too.
 

@@ -4,7 +4,8 @@
 [ADR 0005](0005-governance-and-emergency-powers.md), A3 and the repayment paragraph of
 [ADR 0010](0010-what-can-be-slashed.md), and in the [treasury policy](../token.md#treasury-policy) the fifth use
 and the rule that holds treasury USDC. Step 1 of section 7 lands with it in the repository, and in the wiki
-after the merge. It changes no contract. Code
+after the merge. Decisions 6 to 8 and section 5 are amended by [ADR 0016](0016-operator-bond-in-usdc.md), which
+moved the operator bond to USDC too. It changes no contract. Code
 references are to main at `ee81e9d`.
 
 ## 1. Context
@@ -25,7 +26,7 @@ The stake does three jobs, and each is measured in dollars:
    [ADR 0010](0010-what-can-be-slashed.md) lists what can be slashed. The victim's loss is in USDC.
 3. **It is the floor a consumer asks for.** `isTrusted(agent, minScore, minBond)` compares `minBond` with the
    agent's active stake (`src/SigvaraReader.sol:82-84`), and the consumer picks `minBond` by comparing it with the
-   job ([token.md](../token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc)).
+   job ([token.md](../token.md#why-the-stake-and-the-bond-are-in-usdc)).
 
 In SVR, each of these is the stake times SVR's price, and nothing ties that price to how agents behave or to the
 size of their jobs. When SVR falls, an agent that cheats risks less, a victim recovers less and a flood of
@@ -36,10 +37,10 @@ off chain to set `minBond`. No Sigvara contract reads one.
 There is also a ceiling. A floor of D dollars for each of N agents needs SVR's whole supply to be worth at least
 N times D, whatever the jobs are worth.
 
-[token.md](../token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc) already says the case for SVR
-is the operator bond's, and that the stake is not cover for a payer's loss. It also
-[fixes a review](../token.md#when-these-get-revisited) of both figures before the mainnet registries are deployed.
-This ADR is that review for the stake.
+[token.md at `ee81e9d`](https://github.com/RunTimeAdmin/Sigvara/blob/ee81e9d/docs/token.md#why-these-are-denominated-in-svr-not-dollars)
+already said the case for SVR was the operator bond's, and that the stake is not cover for a payer's loss. It
+also [fixed a review](https://github.com/RunTimeAdmin/Sigvara/blob/ee81e9d/docs/token.md#when-these-get-revisited)
+of both figures before the mainnet registries are deployed. This ADR is that review for the stake.
 
 An agent's operator deposits its stake and pays its gas (`src/SigvaraStaking.sol:331`), and on Arc gas is paid in
 USDC, so operators already hold it. Arc's USDC has an ERC-20 interface at
@@ -91,16 +92,16 @@ price, and the staking contract already takes its token at `initialize`.
    slash took, never more, from treasury SVR ([token.md](../token.md#treasury-policy)). A slash of a USDC stake
    takes USDC, so that repayment comes from the treasury's USDC and the cap needs no price. The policy holds
    treasury USDC unspent until a buyback schedule is published, so this repayment becomes the one exception to
-   that hold. A wrongful slash of an oracle operator's bond, which stays in SVR, is still repaid in treasury SVR.
+   that hold. A wrongful slash of an oracle operator's bond is repaid in USDC too, since
+   [ADR 0016](0016-operator-bond-in-usdc.md) moved the bond to USDC.
    The rest of the fifth use stays: it follows a published finding, it is not owed, it never goes to a
    team-operated agent or oracle operator, and it is disclosed like every other treasury movement.
-7. **The operator bond stays in SVR**, with the reviews token.md fixes for it: before the mainnet registries are
-   deployed and before an operator run by another party is admitted
-   ([token.md](../token.md#when-these-get-revisited)). Epoch fees are not deployed at launch and are not part of
-   this decision.
-8. **The minimum stake keeps the reviews that do not depend on SVR's price:** before an operator run by another
-   party is admitted, when active agents pass 250, and at least every two quarters. The settlement trigger and the
-   30-day average trigger apply to the bond only.
+7. **The operator bond stayed in SVR** here, with the review token.md fixed for it before the mainnet registries
+   are deployed. That review was [ADR 0016](0016-operator-bond-in-usdc.md), which moved the bond to USDC. Epoch
+   fees are not deployed at launch and are not part of this decision.
+8. **The minimum stake keeps the reviews** before an operator run by another party is admitted, when active agents
+   pass 250, and at least every two quarters. The settlement trigger reviews the bond only, and since ADR 0016 no
+   trigger rests on SVR's price.
 
 This decision does not rest on SVR's price, so no 30-day average is published with it.
 
@@ -121,11 +122,11 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
   ([token.md](../token.md#contract)). On Arc, USDC is also the gas token, so the protocol cannot run without it in
   any case.
 - **Slashed USDC stays at `0xdead`.** No one holds a key to spend it, though USDC's supply does not fall.
-- **Two units on mainnet.** Stakes are in 6 decimals and operator bonds in 18. Anything that formats an amount uses
-  the decimals of the token it came from. The staking contract keeps its names, so its `svrToken()` getter returns
-  USDC's address.
-- **SVR is no longer what agents bond.** It stays the operator bond and the epoch fee token, and the staking rewards
-  programme still pays bonded agents and operators in treasury SVR ([token.md](../token.md#staking-rewards)).
+- **One unit on mainnet.** Since ADR 0016 stakes and operator bonds are both in USDC's 6 decimals. Anything that
+  formats an amount uses the decimals of the token it came from. The staking contract keeps its names, so its
+  `svrToken()` getter returns USDC's address.
+- **SVR is no longer what agents bond**, and since ADR 0016 not what oracle operators bond either. The staking
+  rewards programme still pays bonded agents and operators in treasury SVR ([token.md](../token.md#staking-rewards)).
 - **Reversing it.** Before the mainnet registries deploy, reversing this means reverting the step 1 change in
   section 7. After, the token is fixed at `initialize`, so a change means a new staking deployment, wired as in
   step 4 but through the timelock ([ADR 0005](0005-governance-and-emergency-powers.md), decisions 1 and 8), and

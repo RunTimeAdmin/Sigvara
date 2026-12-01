@@ -370,7 +370,7 @@ the thing it claims to replace.
   entry. The primary proposes and finalizes the scores. The checker finalizes, or fills an empty slot,
   only once the primary is `CHECKER_GRACE_MINUTES` late, since nothing recomputes its own proposals (until 3 November 2026 it did not wait, and proposed 35 of the first 262 scores, none of them recomputed), and can record a disagreement but not
   reject one. Both operators are run by the same party. You are trusting fewer unobserved
-  steps, not fewer people. The same party controls where a slashed operator bond goes (the treasury on mainnet, a team key on testnet), so slashing one of its operators would move SVR between its own accounts. The bond deters only an operator run by someone else. None has been admitted, and until one is, the defences are the ones above.
+  steps, not fewer people. The same party controls where a slashed operator bond goes (the treasury on mainnet, a team key on testnet), so slashing one of its operators would move the bond between its own accounts. The bond deters only an operator run by someone else. None has been admitted, and until one is, the defences are the ones above.
 - **The slashing committee.** It can reject any pending proposal and propose slashes. On
   testnet it is a single EOA. On mainnet it must be a multisig, and that is a stated
   precondition for mainnet, not an aspiration.
@@ -538,7 +538,7 @@ Stated because they are true, not because they are solved.
 
 ## 6. The token
 
-SVR is the oracle bond and fee asset; agents stake USDC on mainnet ([ADR 0015](adr/0015-agent-stake-in-usdc.md)). It launched on Arc mainnet on 9 November 2026 at
+SVR is the token the treasury pays rewards in; on mainnet agents stake and oracle operators bond USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)). It launched on Arc mainnet on 9 November 2026 at
 `0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B` ([token.md](token.md)); the bond token on Arc testnet is a faucet ERC-20
 with the same name. It is not a governance token and it is not a claim on revenue.
 
@@ -550,9 +550,9 @@ owner, no mint, no pause, no blacklist and no transfer tax. Its one deviation is
 The whole supply enters the liquidity pool at launch. Every position the team holds is
 bought on the open market and published with its amount, transaction and purpose.
 
-**The treasury** keeps the creator share of pool fees as USDC, claimed monthly, until a buyback
-schedule is published, spending it before then only to repay a wrongful slash of an agent's stake, and holds SVR from disclosed open-market purchases. Treasury SVR is spent only on oracle bonds, operator
-incentives, slashing-committee costs, staking rewards and repaying a wrongful slash of an oracle bond.
+**The treasury** keeps the creator share of pool fees and slashed operator bonds as USDC until a buyback
+schedule is published, spending it before then only to repay a wrongful slash, and holds SVR from disclosed open-market purchases. Treasury SVR is spent only on operator
+incentives, slashing-committee costs and staking rewards.
 
 **Staking rewards** are not live and cannot pay out before the mainnet registries exist.
 When they do, eligibility is limited to `Active` bonded agents and admitted operators
@@ -564,7 +564,7 @@ Providing liquidity earns nothing. The reward is for bonded, slashable service.
 
 | Parameter | Testnet (on chain today) | Mainnet | Share of supply |
 |---|---|---|---|
-| `bondAmount` | 25,000 SVR | 2,500,000 SVR | 0.25% |
+| `bondAmount` | 25,000 SVR | 1,000 USDC | n/a |
 | `minimumStake` | 1,000 SVR | 5 USDC | n/a |
 | `epochFee` | 0 (registry not deployed) | registry not deployed at launch | n/a |
 
@@ -572,10 +572,10 @@ The testnet bond was raised from 1,000 to 25,000 on 20 September 2026. The fauce
 10,000 per address per day, so a 1,000 bond was a tenth of one free claim and bonded
 nothing. Section 10 shows how to check every figure here against the chain.
 
-The operator bond is denominated in SVR rather than pegged to a currency, and that is the point: a bond fixed in SVR tracks
-the payoff from attacking the protocol, because both follow the same value. The argument does not hold for the agent stake: a payer who loses USDC to an agent that is then slashed has lost the same amount whatever SVR is worth, and the stake's other jobs, gating who is scored and setting the floor a consumer compares with a job, are measured in dollars too. So on mainnet the stake is USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md)), and it is still not cover for that loss ([token.md](token.md#why-the-operator-bond-is-in-svr-and-the-agent-stake-in-usdc)). Governance
-reviews the bond before the mainnet registries are deployed, and both before an operator run by another party is admitted. It also reviews the bond when a single attested settlement exceeds 20% of its market value
-or when SVR's 30-day average ([token.md](token.md#when-these-get-revisited)) moves threefold, and both when active agents pass 250 and at minimum
+The agent stake and the oracle bond are both held in USDC on mainnet. The stake gates who is scored and the bond is what a corrupt oracle loses, and what is at stake in
+both is paid in dollars: a payer's loss to an agent, or the paid work a corrupted score wins. A bond fixed in SVR would track that only if SVR's price followed what Sigvara is worth to corrupt, and nothing in SVR's design makes it ([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)). The stake is still not cover for a payer's loss ([token.md](token.md#why-the-stake-and-the-bond-are-in-usdc)). Governance
+reviews both before an operator run by another party is admitted. It also reviews the bond when a single attested settlement exceeds 20% of it,
+and both when active agents pass 250 and at minimum
 every two quarters.
 
 The testnet token is a separate contract with a public faucet. It carries the SVR name
@@ -632,7 +632,7 @@ roles, and administers `UPGRADER_ROLE`), and the timelocked role grants describe
 apply to a fresh deployment, not to the testnet.
 `node scripts/record-implementations.mjs --check` shows what is live.
 
-**Test coverage**, as of 29 November 2026 (contracts and oracle 1 December): 842 contract tests across 37 Foundry test files
+**Test coverage**, as of 29 November 2026 (contracts and oracle 1 December): 848 contract tests across 37 Foundry test files
 including fuzz and invariant tests (the two slash drill suites and the validator's suite fork Arc testnet themselves, and
 the twelve in `SplitAuthorityFork` skip without `--fork-url`), 1684 oracle tests and 409 in the SDK (9 skip
 outside CI and without a live deployment; every test that runs passes). CI runs Foundry, the oracle and
