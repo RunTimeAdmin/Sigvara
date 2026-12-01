@@ -175,8 +175,8 @@ It costs one more read per admission. The same check exists on chain as
 `SigvaraReader.isTrustedFresh`, on Arc testnet at `0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`.
 
 **More at stake than the minimum covers.** Set `minBond` to refuse an agent holding less, with
-`below_bond`, whatever its score (from 1.0.0-alpha.16). It is in the bond token's base units, as
-a bigint or a string of digits. A number is refused, because a floor past what a double can hold
+`below_bond`, whatever its score (from 1.0.0-alpha.16). It is in the stake token's base units (6 decimals for
+USDC on Arc mainnet, 18 for the testnet faucet token), as a bigint or a string of digits. A number is refused, because a floor past what a double can hold
 would quietly become another floor. A floor under the protocol's minimum still needs the minimum,
 and an amount queued for withdrawal does not count. It compares the same number as
 `SigvaraReader.isTrusted(agent, minScore, minBond)`, and costs one more read per admission.

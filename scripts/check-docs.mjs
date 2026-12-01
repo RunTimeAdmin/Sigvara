@@ -349,9 +349,9 @@ for (const f of docFiles()) {
   const token = read('docs/token.md');
   const check = read('scripts/check-mainnet.sh');
   const stake = {
-    'docs/token.md': whole(token, /`SigvaraStaking\.minimumStake`\s*\|\s*([\d,]+) SVR/, 'docs/token.md'),
-    'script/Deploy.s.sol': whole(read('script/Deploy.s.sol'), /MAINNET_MINIMUM_STAKE\s*=\s*([\d_]+)e18;/, 'script/Deploy.s.sol'),
-    'scripts/check-mainnet.sh': whole(check, /WANT_MIN_STAKE=\$\(cast to-wei (\d+)\)/, 'scripts/check-mainnet.sh'),
+    'docs/token.md': whole(token, /`SigvaraStaking\.minimumStake`\s*\|\s*([\d,]+) USDC/, 'docs/token.md'),
+    'script/Deploy.s.sol': whole(read('script/Deploy.s.sol'), /MAINNET_MINIMUM_STAKE\s*=\s*([\d_]+)e6;/, 'script/Deploy.s.sol'),
+    'scripts/check-mainnet.sh': whole(check, /WANT_MIN_STAKE=\$\(cast parse-units (\d+) 6\)/, 'scripts/check-mainnet.sh'),
   };
   const bond = {
     'docs/token.md': whole(token, /`SigvaraOracleBond\.bondAmount`\s*\|\s*([\d,]+) SVR/, 'docs/token.md'),

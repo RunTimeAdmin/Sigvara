@@ -3,11 +3,12 @@
 > **SVR launched on 9 November 2026.** Its only address is [`0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B`](https://explorer.arc.io/address/0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B) on Arc
 > mainnet. The bond token on Arc testnet carries the same name, but it is a faucet ERC-20 that anyone can mint.
 
-SVR is the bond and fee token of the Sigvara protocol. Operators bond it to
-activate agents, and slashing an agent's bond burns most of it. Oracle operators
+SVR is the oracle bond and fee token of the Sigvara protocol. Oracle operators
 post it as a performance bond, which a slash sends to the slash beneficiary
 rather than burning. Scoring epochs will be charged in it once the epoch-fee
-module is deployed.
+module is deployed, and the staking rewards programme pays in it. An agent's
+stake is held in USDC on Arc mainnet, not in SVR
+([ADR 0015](adr/0015-agent-stake-in-usdc.md)).
 
 This page is the canonical description. Anything about SVR that does not
 appear here and on [sigvara.xyz](https://sigvara.xyz) first is not from this
@@ -33,9 +34,8 @@ public source ([TollyLabs/v3-contracts](https://github.com/TollyLabs/v3-contract
 It has no owner, no mint, no pause, no blacklist and no transfer tax; its one
 deviation is an anti-snipe cap of 3% of supply per wallet for the first 300
 seconds after launch, after which it is a vanilla ERC-20. That is exactly what the protocol
-contracts need from a bond asset: `SigvaraStaking`, `SigvaraOracleBond` and
-`SigvaraEpochFees` take the token by address at initialization and treat it as
-a plain `IERC20`.
+contracts need from a bond asset: `SigvaraOracleBond` and `SigvaraEpochFees` take the
+token by address at initialization and treat it as a plain `IERC20`.
 
 ## Addresses
 
@@ -51,7 +51,7 @@ that was not created by that address is not ours. Arc testnet is deployed from a
 separate address (see [deploy-testnet.md](deploy-testnet.md)) so that a testnet key
 never touches anything with value. The treasury address holds protocol-owned SVR and the
 USDC from monthly fee claims, and nothing else. The SVR pays only the costs listed under
-treasury policy, and the USDC is not spent until a buyback schedule is published there. The admin Safe schedules every payment from it, and a payment executes 48 hours later at the earliest, so each one is public two days before it happens ([ADR 0005](adr/0005-governance-and-emergency-powers.md), decision 13). Until 8 November 2026 this table listed `0xeDC966e23318782c0241aBe1790bd221b8aCE867` as the treasury. That is a single key, it is not the treasury, and nothing should be sent to it.
+treasury policy, and the USDC is not spent until a buyback schedule is published there, except to repay a wrongful slash of an agent's stake. The admin Safe schedules every payment from it, and a payment executes 48 hours later at the earliest, so each one is public two days before it happens ([ADR 0005](adr/0005-governance-and-emergency-powers.md), decision 13). Until 8 November 2026 this table listed `0xeDC966e23318782c0241aBe1790bd221b8aCE867` as the treasury. That is a single key, it is not the treasury, and nothing should be sent to it.
 
 ## Distribution
 
@@ -100,10 +100,12 @@ and `releasable(SVR)`, on chain.
 The creator share of pool trading fees (64% of the 1% buy-side pool fee, paid
 in USDC and credited by Tolly's fee locker) is claimed once a month, on the 1st,
 and sent to the treasury timelock as USDC. It is held there and not spent until
-a buyback schedule is published on this page. The treasury is also funded by
+a buyback schedule is published on this page, except to repay a wrongful slash of
+an agent's stake (the fifth use below). The treasury is also funded by
 direct open-market purchases. Every claim and purchase is disclosed the same day.
 
-Treasury SVR is spent only on:
+Treasury SVR is spent only on the following, and treasury USDC, until a buyback
+schedule is published, only on the fifth:
 
 1. **Oracle operator bonds** — posting and topping up bonds under
    `SigvaraOracleBond`, including for operators that are not the team.
@@ -115,8 +117,10 @@ Treasury SVR is spent only on:
 4. **Staking rewards**, under the rules in the next section, and only those.
 5. **Repaying a wrongful slash.** Returning what a slash took to the operator who lost
    it, once the admin has published a finding that the slash was wrong
-   ([ADR 0010](adr/0010-what-can-be-slashed.md)). Never more than the slash took, only
-   from SVR the treasury already holds, and never to a team-operated agent or oracle
+   ([ADR 0010](adr/0010-what-can-be-slashed.md)). Never more than the slash took, and
+   in the token it took: USDC for an agent's stake, from USDC the treasury already
+   holds ([ADR 0015](adr/0015-agent-stake-in-usdc.md)), and SVR for an oracle
+   operator's bond, from SVR it already holds. Never to a team-operated agent or oracle
    operator, because the finding is a judgment and this cannot be a payment the team
    directs to itself. It is not owed, and it is disclosed like every other treasury
    movement.
@@ -171,9 +175,10 @@ use in the protocol. Between launch and mainnet registries it is a token with a
 published roadmap and nothing else. Arc testnet keeps using the faucet
 `SVRToken` for mechanics testing; testnet tokens have no value and never will.
 
-At mainnet deploy the registries are initialized with the SVR address above,
-`minimumStake` and `bondAmount` denominated in 18 decimals. `SigvaraEpochFees` is not
-deployed at launch.
+At mainnet deploy `SigvaraOracleBond` is initialized with the SVR address above and
+`bondAmount` in SVR's 18 decimals, and `SigvaraStaking` with USDC and `minimumStake` in
+USDC's 6 decimals ([ADR 0015](adr/0015-agent-stake-in-usdc.md)). `SigvaraEpochFees` is
+not deployed at launch.
 
 ## Mainnet parameters
 
@@ -181,18 +186,20 @@ The figures the registries are initialized with at mainnet deploy. Both are sett
 afterwards by governance, and both are deliberately different numbers doing different
 jobs.
 
-| Parameter | Value | Share of supply |
-|---|---|---|
-| `SigvaraOracleBond.bondAmount` | 2,500,000 SVR | 0.25% |
-| `SigvaraStaking.minimumStake` | 10,000 SVR | 0.001% |
+| Parameter | Value |
+|---|---|
+| `SigvaraOracleBond.bondAmount` | 2,500,000 SVR, 0.25% of supply |
+| `SigvaraStaking.minimumStake` | 5 USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md)) |
 
-The mainnet deploy scripts refuse less than either figure, and `scripts/check-docs.mjs` fails the
-build if this table, the scripts and `scripts/check-mainnet.sh` ever disagree.
+The mainnet deploy scripts refuse less than either figure, and a minimum stake over
+1,000,000 USDC, which is how a figure written in 18 decimals would look.
+`scripts/check-docs.mjs` fails the build if this table, the scripts and
+`scripts/check-mainnet.sh` ever disagree.
 
 The operator bond is what a corrupt oracle loses. `slash()` can take up to the whole of
 it, so the deterrent is the full number rather than a fraction. The agent stake is a
 gate on who is worth scoring, and gating onboarding is a much smaller job than deterring
-an oracle, which is why it sits two orders of magnitude lower. On Arc testnet both were
+an oracle, which is why it is a small fixed sum in dollars. On Arc testnet both were
 1,000 until the bond was raised to 25,000 on 20 September 2026, and the match was
 coincidence rather than design.
 
@@ -203,7 +210,7 @@ handover plan moves it to a Safe. What the bond
 buys is something the slashing committee can take, and capital committed across the
 seven-day unbonding window.
 
-### Why these are denominated in SVR, not dollars
+### Why the operator bond is in SVR and the agent stake in USDC
 
 A bond fixed in SVR scales with the payoff from attacking the protocol, because both
 track the same thing. When Sigvara is worth more to corrupt, the bond costs more to post
@@ -211,25 +218,29 @@ and more to lose. A dollar peg would sever that link and would need governance t
 it. The trade is that a price collapse makes the bond cheap, but it also makes corrupting
 the protocol worth less, so the two move together in both directions.
 
-That argument is for the operator bond. It does not carry over to the agent stake. When a
-stake is slashed for theft or non-delivery under [ADR 0010](adr/0010-what-can-be-slashed.md),
-the payer's loss is in USDC and is the same size whatever SVR is worth. The payer named as
-victim receives a quarter of the slashed stake, the rest is burned, and that quarter is worth
-less when SVR falls. So the stake is not cover for a payer's loss. It is in SVR because the
-protocol deploys both registries with one bond token, and what it is worth as a gate is part
-of the review below.
+That argument is for the operator bond. It does not carry over to the agent stake, whose
+jobs are all measured in dollars: it is the price of being scored, it is what a slash takes
+when a payer has lost USDC under [ADR 0010](adr/0010-what-can-be-slashed.md), and it is the
+floor a consumer compares with a job. So on Arc mainnet the agent stake is held in USDC
+([ADR 0015](adr/0015-agent-stake-in-usdc.md)). It is still not cover for a payer's loss: the
+payer named as victim receives a quarter of the slashed stake and the rest is burned, so at
+the minimum stake the victim's quarter is 1.25 USDC.
 
-A consumer that gates a paid job on `isTrusted(agent, minScore, minBond)` should compare the
-job with what `minBond` is worth at the time. `minBond` is the least the agent has at stake
-when the consumer checks. An agent that holds only that much and is paid more for a job it
-does not deliver keeps more than a slash would take. Under ADR 0010 a single unrefunded loss
-is slashable on its own only if it is at least a quarter of the agent's stake when the
-payment settled. No Sigvara contract reads SVR's price, so this comparison happens off chain.
+A consumer that gates a paid job on `isTrusted(agent, minScore, minBond)` compares the job
+with `minBond` directly, since on mainnet both are in USDC. `minBond` is in USDC's 6
+decimals there, so `50000000` asks for 50 USDC, and a figure written for an 18-decimal token
+asks for so much that `isTrusted` returns false. On Arc testnet the stake is still the faucet
+token, in 18 decimals, until testnet moves to USDC (ADR 0015, section 7). `minBond` is the
+least the agent has at stake when the consumer checks. An agent that holds only that much
+and is paid more for a job it does not deliver keeps more than a slash would take. Under
+ADR 0010 a single unrefunded loss is slashable on its own only if it is at least a quarter
+of the agent's active stake when the payment settled.
 
 ### When these get revisited
 
 Governance reviews both figures when any of the following first becomes true, and at
-minimum once every two quarters regardless:
+minimum once every two quarters regardless. The first and third triggers value SVR, so
+they apply to the operator bond only.
 
 - **A single attested settlement exceeds 20% of the operator bond's market value.** This
   is the one that matters. If one settlement is worth more than the bond, a corrupt
@@ -240,9 +251,10 @@ minimum once every two quarters regardless:
   direction. Secondary, since the SVR denomination already tracks this, but a large move
   is worth a look rather than an assumption.
 
-Two reviews are also fixed in advance: one before the mainnet registries are deployed,
-because ordinary settlements may meet the first trigger from the start, and one before an
-operator run by another party is admitted. Until such an operator is admitted, the team runs
+Two reviews are also fixed in advance: one of the operator bond before the mainnet registries
+are deployed, because ordinary settlements may meet the first trigger from the start (for the
+agent stake, [ADR 0015](adr/0015-agent-stake-in-usdc.md) was that review), and one of both
+before an operator run by another party is admitted. Until such an operator is admitted, the team runs
 every operator, and on mainnet a slashed operator bond goes to the treasury, which the team
 also controls. Slashing a team operator moves SVR between the team's own accounts, so the
 deterrent described above applies only to an operator run by another party. What checks the
@@ -252,9 +264,8 @@ published evidence.
 
 SVR's 30-day average is the mean of SVR's price in USDC in the pool listed at the top of
 this page, taking the price after each `Swap` event and weighting it by how long it stood,
-over the 30 UTC days before the day it is taken. The triggers above use it to value SVR, and
-so does [ADR 0010](adr/0010-what-can-be-slashed.md) when it compares a single loss with a
-stake. Wherever a decision rests on it, the figure is published with the decision.
+over the 30 UTC days before the day it is taken. The triggers above use it to value SVR.
+Wherever a decision rests on it, the figure is published with the decision.
 
 Raising `bondAmount` takes effect immediately and without grandfathering:
 `isActiveOperator` reads `bond >= bondAmount` live, so any operator below the new floor
@@ -274,7 +285,8 @@ the first honest thing to say about these figures is that they will be wrong lat
 ## What the staking contract requires of a bond token
 
 `SigvaraStaking.svrToken` is a plain `IERC20` chosen at initialize, so this applies to
-any deployment, not just the ones described above.
+any deployment, not just the ones described above. On Arc mainnet it is USDC
+([ADR 0015](adr/0015-agent-stake-in-usdc.md)); the getter keeps its name.
 
 **Fee-on-transfer is handled, not merely disallowed.** `depositStake` records the
 measured balance delta rather than the amount requested, so a token that takes a cut in

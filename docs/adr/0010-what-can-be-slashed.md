@@ -1,7 +1,7 @@
 # ADR 0010: What can be slashed
 
 **Status:** Accepted · 2026-11-06, with David's decisions below. This is policy: no contract or oracle
-code changes with it. It adds one use to the treasury policy in `docs/token.md`. Amended 2026-11-30: A3 says how a single loss is compared with the stake.
+code changes with it. It adds one use to the treasury policy in `docs/token.md`. Amended 2026-11-30: A3 says how a single loss is compared with the stake. Amended 2026-12-01 by [ADR 0015](0015-agent-stake-in-usdc.md): on mainnet the stake is USDC, so A3 compares a single loss with it directly and a wrongful slash of it is repaid in USDC.
 
 ## Context
 
@@ -34,7 +34,7 @@ to, and "the probability a violation is slashed" means nothing, because no viola
 |---|---|---|
 | A1 | **Theft.** Moving a counterparty's funds beyond what it signed for. | The signed authorization, and the transaction that exceeds it. |
 | A2 | **Closed-loop wash trading.** At least half of the payment volume counted toward the score in the last 90 days came from wallets the agent or its operator funded first, or that sent the money back within 7 days. | The on-chain trail between the agent or operator and the payer. "Funded first" means within two hops, the same `FUNDER_HOPS` the reviewer check uses. |
-| A3 | **Non-delivery.** Paid and neither delivered nor refunded: 3 independent payers in 30 days, or one unrefunded loss of at least 25% of the agent's active stake (`getStake`, which leaves out an amount queued for withdrawal) when that payment settled, with the stake valued in USDC at SVR's 30-day average on the day it settled ([token.md](../token.md#when-these-get-revisited)). | Payer-signed claims tied to settled payments, a deadline in signed terms, and no delivery proof from the agent during the challenge period. Payers are independent when they share no funder within two hops. For a single loss, also the stake and the 30-day average used, which are published with the package. |
+| A3 | **Non-delivery.** Paid and neither delivered nor refunded: 3 independent payers in 30 days, or one unrefunded loss of at least 25% of the agent's active stake (`getStake`, which leaves out an amount queued for withdrawal) when that payment settled, both in USDC ([ADR 0015](0015-agent-stake-in-usdc.md)). | Payer-signed claims tied to settled payments, a deadline in signed terms, and no delivery proof from the agent during the challenge period. Payers are independent when they share no funder within two hops. For a single loss, also the stake when the payment settled, which is published with the package. |
 | A4 | **Forged proof.** Submitting a forged signature or delivery record to the protocol, an oracle or a dispute, under the agent's own key. | The signature or hash fails to verify, and the submission is signed by the agent. |
 
 A refund before the ruling cures A3, and only A3. Returning stolen funds once caught does not undo A1.
@@ -101,11 +101,13 @@ form takes about a hundred.
   ([ADR 0005](0005-governance-and-emergency-powers.md)). Nothing compensates the time spent suspended.
 - **After execution, a slash can be repaid but not undone.** The status is terminal, the score is zero and
   75% is burned, and the contract has no way back. The admin may publish a finding that the slash was wrong,
-  naming the slash and the evidence, and [the treasury policy](../token.md#treasury-policy) then lets treasury
-  SVR return what the slash took to the operator who lost it. The victim keeps its 25%, and an agent's
-  operator starts a new DID from zero. Repayment is not owed. It is limited to what the treasury holds, which
-  is nothing until buybacks start, and it never goes to a team-operated agent or oracle operator, because the
-  finding is a judgment and this cannot be a payment the team directs to itself.
+  naming the slash and the evidence, and [the treasury policy](../token.md#treasury-policy) then lets the
+  treasury return what the slash took to the operator who lost it, in the token it took: USDC for an agent's
+  stake, since on mainnet the stake is USDC ([ADR 0015](0015-agent-stake-in-usdc.md)), and SVR for an
+  operator's bond. The victim keeps its 25%, and an agent's operator starts a new DID from zero. Repayment
+  is not owed. It is limited to what the treasury holds of that token, and it never goes to a
+  team-operated agent or oracle operator, because the finding is a judgment and this cannot be a payment the
+  team directs to itself.
 - **Stolen keys:** an operator answers for its keys, as the whitepaper says of signers. A prompt
   self-report with evidence lets the committee decline to file, and nothing guarantees that it will.
 

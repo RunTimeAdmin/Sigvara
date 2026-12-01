@@ -36,7 +36,8 @@ fi
 RPC=${RPC:-arc_mainnet}
 ARTIFACT=deployments/5042.json
 
-WANT_MIN_STAKE=$(cast to-wei 10000)     # 10,000 SVR
+WANT_STAKE_TOKEN=0x3600000000000000000000000000000000000000   # Arc's USDC, the stake token (docs/adr/0015)
+WANT_MIN_STAKE=$(cast parse-units 5 6)  # 5 USDC
 WANT_BOND=$(cast to-wei 2500000)        # 2,500,000 SVR
 WANT_CHALLENGE=604800                   # 7 days
 WANT_UNBONDING=1814400                  # 21 days
@@ -104,7 +105,7 @@ summary() { [ $FAIL = 0 ] && echo "$1: all checks passed" || echo "$1: STOP, som
 # Pass the oracleBond address once reputation has been pointed at it; it is unset until then.
 check_core() {
   FAIL=0; load_artifact identity reputation staking
-  expect "staking.svrToken is SVR"        "$SVR"             "$(val $STAKING 'svrToken()(address)')"
+  expect "staking.svrToken is USDC"       "$WANT_STAKE_TOKEN" "$(val $STAKING 'svrToken()(address)')"
   expect "staking.minimumStake"           "$WANT_MIN_STAKE"  "$(val $STAKING 'minimumStake()(uint256)')"
   expect "staking.challengePeriod"        "$WANT_CHALLENGE"  "$(val $STAKING 'challengePeriod()(uint256)')"
   expect "staking.unbondingPeriod"        "$WANT_UNBONDING"  "$(val $STAKING 'unbondingPeriod()(uint256)')"

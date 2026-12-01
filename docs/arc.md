@@ -3,7 +3,7 @@
 Sigvara contracts are EVM-generic (`block.chainid` is baked into every DID), so
 moving to Arc is deploy configuration plus a few chain facts you have to respect.
 This guide targets **Arc testnet** (`5042002`) now and **Arc mainnet** (`5042`)
-with SVR as the bond asset ([token.md](token.md)).
+with USDC as the agent stake and SVR as the oracle bond ([token.md](token.md)).
 
 | Network | Chain ID | Public RPC | Explorer | Faucet |
 |---|---|---|---|---|
@@ -30,8 +30,8 @@ ERC-20 view of USDC are the same balance, not two.
 contracts take the bond token by address at initialization. On Arc the obvious
 "established asset" is USDC itself, and the ERC-20 interface to the native
 balance was confirmed usable on testnet on 21 September 2026 (see the checklist at the
-end of this page for the address and decimals). The testnet bond still uses the faucet
-`SVRToken`.
+end of this page for the address and decimals). Mainnet staking holds it
+([ADR 0015](adr/0015-agent-stake-in-usdc.md)); the testnet stake still uses the faucet `SVRToken`.
 
 **Fee estimation.** Arc is EIP-1559 style in practice, but if `forge script`
 fails at the fee-estimation step, retry with `--legacy`.
@@ -744,7 +744,7 @@ them are in [token.md](token.md#mainnet-parameters):
 | Parameter | Testnet | Mainnet | Share of supply |
 |---|---|---|---|
 | `bondAmount` | 25,000 SVR | 2,500,000 SVR | 0.25% |
-| `minimumStake` | 1,000 SVR | 10,000 SVR | 0.001% |
+| `minimumStake` | 1,000 SVR | 5 USDC | n/a |
 
 `SigvaraEpochFees` is not part of the mainnet launch. It has never been deployed, its fee would
 be zero, and it is left out of the first audit too (see
@@ -803,6 +803,6 @@ cast call <oracleBond proxy> "isActiveOperator(address)(bool)" <operator> --rpc-
       `25000e18`), so pointing a bond at USDC without resizing makes the minimum
       stake a quadrillion dollars and nobody can ever bond. The bond token is set
       at `initialize` with no setter, so this is a redeployment or a migration,
-      not a config change.
+      not a config change. Mainnet's `minimumStake` is written in USDC's 6 decimals from the start.
 - [ ] mainnet `bondAmount` and `minimumStake` set per [token.md](token.md#mainnet-parameters),
       not left at the `Deploy.s.sol` testnet defaults

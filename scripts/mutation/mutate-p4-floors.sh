@@ -26,10 +26,16 @@ D=script/Deploy.s.sol
 O=script/DeployOracleBond.s.sol
 runl D1 $D 'function _checkMainnetMinimumStake(' 'if (minStake < MAINNET_MINIMUM_STAKE)' 'minStake < MAINNET_MINIMUM_STAKE' 'false' 'a minimum stake under the target is accepted'
 runl D2 $D 'function _checkMainnetMinimumStake(' 'if (minStake < MAINNET_MINIMUM_STAKE)' 'minStake < MAINNET_MINIMUM_STAKE' 'minStake <= MAINNET_MINIMUM_STAKE' 'the target itself is refused'
-runl D3 $D 'uint256 constant MAINNET_MINIMUM_STAKE' 'uint256 constant MAINNET_MINIMUM_STAKE' '10_000e18' '9_999e18' 'the minimum stake target is one token short'
+runl D3 $D 'uint256 constant MAINNET_MINIMUM_STAKE =' 'uint256 constant MAINNET_MINIMUM_STAKE =' '5e6' '4e6' 'the minimum stake target is one USDC short'
 runl D4 $O 'function _checkMainnetBondAmount(' 'if (bondAmount < MAINNET_BOND_AMOUNT)' 'bondAmount < MAINNET_BOND_AMOUNT' 'false' 'a bond under the target is accepted'
 runl D5 $O 'function _checkMainnetBondAmount(' 'if (bondAmount < MAINNET_BOND_AMOUNT)' 'bondAmount < MAINNET_BOND_AMOUNT' 'bondAmount <= MAINNET_BOND_AMOUNT' 'the bond target itself is refused'
 runl D6 $O 'uint256 constant MAINNET_BOND_AMOUNT' 'uint256 constant MAINNET_BOND_AMOUNT' '2_500_000e18' '2_000_000e18' 'the bond target is two million'
 runl D7 $D 'function _checkMainnetMinimumStake(' 'if (block.chainid != ARC_MAINNET) return;' '!= ARC_MAINNET' '== ARC_MAINNET' 'the minimum stake check runs on every chain but mainnet'
 runl D8 $D 'function _checkMainnetMinimumStake(' 'if (minStake == DEFAULT_MINIMUM_STAKE)' 'minStake == DEFAULT_MINIMUM_STAKE' 'false' 'the default no longer gets its own error'
+runl D9 $D 'function _checkMainnetMinimumStake(' 'if (minStake > MAINNET_MINIMUM_STAKE_CEILING)' 'minStake > MAINNET_MINIMUM_STAKE_CEILING' 'false' 'a minimum stake written in 18 decimals is accepted'
+runl D10 $D 'function _checkMainnetMinimumStake(' 'if (minStake > MAINNET_MINIMUM_STAKE_CEILING)' 'minStake > MAINNET_MINIMUM_STAKE_CEILING' 'minStake >= MAINNET_MINIMUM_STAKE_CEILING' 'the ceiling itself is refused'
+runl D11 $D 'uint256 constant MAINNET_MINIMUM_STAKE_CEILING' 'uint256 constant MAINNET_MINIMUM_STAKE_CEILING' '1_000_000e6' '1_000_000e18' 'the ceiling no longer catches a figure written in 18 decimals'
+runl D12 $D 'function _checkMainnetStakeToken(' 'if (token != ARC_USDC)' 'token != ARC_USDC' 'false' 'any 6-decimal token is accepted as the mainnet stake token'
+runl D13 $D 'function _checkMainnetStakeToken(' '!= 6) revert StakeTokenInvalid' '!= 6)' '!= 18)' 'the mainnet stake token must answer 18 decimals'
+runl D14 $D 'function _checkMainnetStakeToken(' 'if (block.chainid != ARC_MAINNET) return;' '!= ARC_MAINNET' '== ARC_MAINNET' 'the stake token check runs on every chain but mainnet'
 echo "DONE" >> "$OUT"

@@ -31,7 +31,7 @@ The documents below are written by hand and are the authority on intent, trade-o
 | [Smart-wallet agents](smart-wallet-agents.md) | Developers: register an ERC-6551 token-bound account or another contract wallet |
 | [Arc](arc.md) | Developers — deploy / test on Arc (5042002 / 5042), USDC gas |
 | [Deploy to Arc testnet](deploy-testnet.md) | Developers — the first-deployment runbook, step by step |
-| [SVR token](token.md) | Everyone — the bond and fee token: contract, distribution, treasury policy, when utility starts |
+| [SVR token](token.md) | Everyone — the oracle bond and fee token: contract, distribution, treasury policy, when utility starts |
 | [Brand](brand.md) | Designers / frontend — colors, type, layout and component rules for every Sigvara surface |
 | [CounterAudit Integration](counteraudit-integration.md) | Enterprise — embed agent identity in your audit trail |
 | [AI Framework Integration](ai-frameworks.md) | Developers — LangChain, AutoGen, CrewAI, Node.js |
@@ -583,11 +583,11 @@ Everything below runs offline, with no deployed contracts, except four fork suit
 
 | Suite | Count | Command |
 |---|---|---|
-| Contracts: unit, fuzz, E2E, upgrade, deploy-script, handover and 22 invariants | 843 | `forge test` |
+| Contracts: unit, fuzz, E2E, upgrade, deploy-script, handover and 22 invariants | 842 | `forge test` |
 | Oracle | 1681 | `cd oracle && node --test` |
 | SDK | 409 | `cd packages/sdk && npx vitest run` |
 
-Counts are individual tests, so each of the 22 invariants counts once. All three were counted on 29 November 2026. Without a fork URL, 831 of the contract tests run and 12 skip. Run after `npm run build`, 400 of the SDK's 409 pass and 9 skip: the 8 integration tests, which need a live deployment, and one check that runs only in CI. Without a build, the 9 built-package tests skip too. Vitest strips types without checking them, so `npm run typecheck` in `packages/sdk` checks the tests against the SDK's types as well as the sources. [`scripts/mutation`](../scripts/mutation/README.md) holds the harnesses that measure whether these tests would catch a deliberate break in the contracts or deploy scripts.
+Counts are individual tests, so each of the 22 invariants counts once. All three were counted on 29 November 2026, and the contract tests again on 1 December 2026. Without a fork URL, 830 of the contract tests run and 12 skip. Run after `npm run build`, 400 of the SDK's 409 pass and 9 skip: the 8 integration tests, which need a live deployment, and one check that runs only in CI. Without a build, the 9 built-package tests skip too. Vitest strips types without checking them, so `npm run typecheck` in `packages/sdk` checks the tests against the SDK's types as well as the sources. [`scripts/mutation`](../scripts/mutation/README.md) holds the harnesses that measure whether these tests would catch a deliberate break in the contracts or deploy scripts.
 
 Merges to `main` carry `[skip ci]`, to save CI minutes, so the push to `main` does not run the suites again. A change to code runs them on its pull request and merges only once every job there has passed; a docs-only change is checked locally with `node scripts/check-docs.mjs`. Each is checked against the `main` its branch started from, so two changes merged close together can still break `main`. That happened once, on 11 November 2026, and the next merge fixed it. The rule that every job must pass dates from 14 November 2026: before it, #281, #282 and #288 merged with their oracle job failing, and #283 and #297 fixed the tests that failed. On 13 November the oracle and SDK suites were run on `main` at `eaccb91` and passed.
 
@@ -774,7 +774,7 @@ require(ISigvaraReader(READER).isTrusted(agent, 40), "agent not in good standing
 |---|---|---|
 | Built, on Arc testnet | Contracts, oracle epochs and `@sigvara/protocol-sdk` · CounterAudit attestation and HoodScan flag feeds · [payment-backed attestations](payment-backed-attestations.md), decay, per-payer caps, tenure and a maturity lock · a second bonded operator and a public watcher on separate hosts · [payer-signed positive outcomes](adr/0006-payer-signed-outcomes.md) · USDC payments on Base Sepolia, with their outcomes ([ADR 0009](adr/0009-payments-on-base.md)) · a public slash, the adversarial slash drill and two slash keepers · ERC-8004 feedback reading and score publishing · a cap on each epoch's writes. One simulation agent is linked and no feedback counts toward a score yet, so External Trust and propagation read 0 and the reachable ceiling today is 70/100 | Done |
 | Adoption | A Wallet MCP x402 payment on Base Sepolia ([ADR 0009](adr/0009-payments-on-base.md)) · a read-only plugin for Coinbase's Wallet MCP, submitted · design partners · the first outside gate in production · real job sizes set how large a job a bond should back | An outside team |
-| Mainnet | A Safe and timelock on testnet ([treasury rehearsal](treasury-rehearsal.md)) · external audit and fixes · registries on Arc mainnet with bonds in SVR | What each step unblocks ([checklist](launch-checklist.md)) |
+| Mainnet | A Safe and timelock on testnet ([treasury rehearsal](treasury-rehearsal.md)) · external audit and fixes · registries on Arc mainnet with agent stakes in USDC and oracle bonds in SVR | What each step unblocks ([checklist](launch-checklist.md)) |
 | After usage | The payer challenge and an arbiter path · epoch fees · the reward distributor · a bond review · operators run by *independent parties*, which is the part that still matters | Real volume and real users |
 | Candidates | Proof of personhood for reviewers · Solana payments · bond-based eligibility tiers · the ERC-8004 Validation Registry · evidence bundles · bonded score challenges | A named event for each |
 | New ideas | Whose problem is it, what changes at the gate, which decision does it touch, what is the smallest version, what starts it | Five questions in the [roadmap](roadmap.md#how-a-new-idea-gets-on-this-list) |

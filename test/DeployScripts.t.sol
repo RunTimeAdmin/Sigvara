@@ -26,8 +26,11 @@ contract SilentContract {
     fallback() external {}
 }
 
+/// Has code and no fallback, so a call to any function it lacks reverts.
+contract NoFallback {}
+
 contract Deploy_Harness is Deploy {
-    function checkToken(address t) external view { _checkMainnetToken(t); }
+    function checkToken(address t) external view { _checkMainnetStakeToken(t); }
     function checkPeriods(uint256 a, uint256 b, uint256 c) external view { _checkMainnetPeriods(a, b, c); }
     function checkMinimumStake(uint256 m) external view { _checkMainnetMinimumStake(m); }
     function checkGuardian(address d, address o, address c, address g) external view {
@@ -39,6 +42,7 @@ contract Deploy_Harness is Deploy {
     function checkMaturityRate(uint256 r) external view { _checkMainnetMaturityRate(r); }
     function firstBlock(string memory path) external view returns (uint256) { return _firstBlock(path); }
     function minimumStakeTarget() external pure returns (uint256) { return MAINNET_MINIMUM_STAKE; }
+    function minimumStakeCeiling() external pure returns (uint256) { return MAINNET_MINIMUM_STAKE_CEILING; }
     function ceilings() external pure returns (uint256, uint256, uint256, uint256) {
         return (MAX_CHALLENGE_PERIOD, MAX_UNBONDING_PERIOD, MAX_CHALLENGE_WINDOW, MAX_MATURITY_RATE_PER_DAY);
     }
@@ -81,52 +85,58 @@ contract DeployScriptGuardsTest is Test {
         b = new DeployOracleBond_Harness();
     }
 
-    // ---- the bond token
+    // ---- the stake token (docs/adr/0015-agent-stake-in-usdc.md)
 
-    function test_mainnet_refusesAnUnsetBondToken() public {
+    address constant USDC = 0x3600000000000000000000000000000000000000;
+
+    function test_mainnet_refusesAnUnsetStakeToken() public {
         vm.chainId(5042);
-        vm.expectRevert(Deploy.BondTokenNotSet.selector);
+        vm.expectRevert(Deploy.StakeTokenNotSet.selector);
         h.checkToken(address(0));
     }
 
-    function test_mainnet_refusesABondTokenWithNoCode() public {
+    /// The stake token is fixed at initialize and the mainnet minimum is written for USDC's 6 decimals, so
+    /// only Arc's USDC is accepted: not SVR, not another 6-decimal token, not an account or a contract.
+    function test_mainnet_refusesAnyTokenButArcUsdc() public {
         vm.chainId(5042);
-        address eoa = makeAddr("eoa");
-        vm.expectRevert(abi.encodeWithSelector(Deploy.BondTokenInvalid.selector, eoa));
-        h.checkToken(eoa);
+        address[4] memory others = [makeAddr("eoa"), address(new Token18()), address(new Token6()), address(h)];
+        for (uint256 i = 0; i < others.length; i++) {
+            vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, others[i]));
+            h.checkToken(others[i]);
+        }
     }
 
-    function test_mainnet_refusesASixDecimalBondToken() public {
+    /// USDC's address is refused unless it answers as a 6-decimal token: with no code there, with code that
+    /// reverts, with code that answers nothing (a try/catch cannot catch a return value that does not decode,
+    /// and a test account with delegated code on Arc mainnet behaves this way), or with 18 decimals.
+    function test_mainnet_refusesArcUsdcThatDoesNotAnswerAsSixDecimals() public {
         vm.chainId(5042);
-        address usdc = address(new Token6());
-        vm.expectRevert(abi.encodeWithSelector(Deploy.BondTokenInvalid.selector, usdc));
-        h.checkToken(usdc);
+        vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, USDC));
+        h.checkToken(USDC);
+
+        vm.etch(USDC, address(new NoFallback()).code);
+        vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, USDC));
+        h.checkToken(USDC);
+
+        vm.etch(USDC, address(new SilentContract()).code);
+        vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, USDC));
+        h.checkToken(USDC);
+
+        vm.etch(USDC, address(new Token18()).code);
+        vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, USDC));
+        h.checkToken(USDC);
     }
 
-    function test_mainnet_refusesAContractThatIsNotAToken() public {
+    function test_mainnet_acceptsArcUsdc() public {
         vm.chainId(5042);
-        address notAToken = address(h);
-        vm.expectRevert(abi.encodeWithSelector(Deploy.BondTokenInvalid.selector, notAToken));
-        h.checkToken(notAToken);
+        vm.etch(USDC, address(new Token6()).code);
+        h.checkToken(USDC);
     }
 
-    /// A try/catch cannot catch a return value that does not decode, so this used to revert
-    /// with no reason. A test account with delegated code on Arc mainnet behaves this way.
-    function test_mainnet_refusesAContractThatAnswersNothing() public {
-        vm.chainId(5042);
-        address silent = address(new SilentContract());
-        vm.expectRevert(abi.encodeWithSelector(Deploy.BondTokenInvalid.selector, silent));
-        h.checkToken(silent);
-    }
-
-    function test_mainnet_acceptsAnEighteenDecimalToken() public {
-        vm.chainId(5042);
-        h.checkToken(address(new Token18()));
-    }
-
-    function test_testnet_stillAcceptsAnUnsetBondTokenAndAnyDecimals() public {
+    function test_testnet_stillAcceptsAnUnsetStakeTokenAndAnyToken() public {
         vm.chainId(5042002);
         h.checkToken(address(0));
+        h.checkToken(address(new Token18()));
         h.checkToken(address(new Token6()));
     }
 
@@ -250,7 +260,8 @@ contract DeployScriptGuardsTest is Test {
     /// docs/token.md. scripts/check-docs.mjs reads all three and fails when they differ, and this pins the
     /// script constants to the figures themselves.
     function test_theLaunchTargetsAreTheDocumentedOnes() public view {
-        assertEq(h.minimumStakeTarget(), 10_000e18);
+        assertEq(h.minimumStakeTarget(), 5e6);
+        assertEq(h.minimumStakeCeiling(), 1_000_000e6);
         assertEq(b.bondTarget(), 2_500_000e18);
     }
 
@@ -299,7 +310,7 @@ contract DeployScriptGuardsTest is Test {
 
     function test_mainnet_acceptsAStatedMinimumStake() public {
         vm.chainId(5042);
-        h.checkMinimumStake(10_000e18);
+        h.checkMinimumStake(5e6);
     }
 
     /// The published launch figures (docs/token.md) are minimums on mainnet. Refusing only the testnet default
@@ -307,21 +318,35 @@ contract DeployScriptGuardsTest is Test {
     /// stake of one token, which is the whole security budget of an agent's bond.
     function test_mainnet_refusesAMinimumStakeUnderTheTarget() public {
         vm.chainId(5042);
-        uint256 target = 10_000e18;
-        uint256[5] memory low = [uint256(0), 1, 1e18, 9_999e18, target - 1];
+        uint256 target = 5e6;
+        uint256[5] memory low = [uint256(0), 1, 1e6, 4e6, target - 1];
         for (uint256 i = 0; i < low.length; i++) {
             vm.expectRevert(abi.encodeWithSelector(Deploy.BelowMainnetTarget.selector, "MINIMUM_STAKE", low[i], target));
             h.checkMinimumStake(low[i]);
         }
         h.checkMinimumStake(target);
         h.checkMinimumStake(target + 1);
-        h.checkMinimumStake(1_000_000e18);
+        h.checkMinimumStake(1_000e6);
+    }
+
+    /// The launch figure is in USDC's 6 decimals. Written in 18 by mistake it would ask every agent for a
+    /// trillion times as much, so a figure above the ceiling is refused. The ceiling itself is not.
+    function test_mainnet_refusesAMinimumStakeWrittenInEighteenDecimals() public {
+        vm.chainId(5042);
+        uint256 ceiling = 1_000_000e6;
+        uint256[4] memory high = [uint256(5e18), 10_000e18, 1e18, ceiling + 1];
+        for (uint256 i = 0; i < high.length; i++) {
+            vm.expectRevert(abi.encodeWithSelector(Deploy.AboveCeiling.selector, "MINIMUM_STAKE", high[i], ceiling));
+            h.checkMinimumStake(high[i]);
+        }
+        h.checkMinimumStake(ceiling);
     }
 
     function test_testnet_stillAcceptsAnyMinimumStake() public {
         vm.chainId(5042002);
         h.checkMinimumStake(1);
         h.checkMinimumStake(1_000e18);
+        h.checkMinimumStake(10_000e18);
     }
 
     function test_testnet_stillAcceptsTheDefaultMinimumStake() public {
@@ -584,9 +609,12 @@ contract DeployScriptRunTest is Test {
     // Anvil's first test key. Public, valueless, and only ever used inside this test.
     uint256 constant KEY = 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80;
 
-    function _env(address svr, address oracle, address committee, uint256 unbonding) internal {
+    address constant USDC = 0x3600000000000000000000000000000000000000;
+
+    function _env(address stakeToken, address oracle, address committee, uint256 unbonding) internal {
         vm.setEnv("DEPLOYER_PRIVATE_KEY", vm.toString(bytes32(KEY)));
-        vm.setEnv("SVR_ADDRESS", svr == address(0) ? "" : vm.toString(svr));
+        vm.setEnv("STAKE_TOKEN_ADDRESS", stakeToken == address(0) ? "" : vm.toString(stakeToken));
+        vm.setEnv("SVR_ADDRESS", "");
         vm.setEnv("ORACLE_ADDRESS", oracle == address(0) ? "" : vm.toString(oracle));
         vm.setEnv("COMMITTEE_ADDRESS", committee == address(0) ? "" : vm.toString(committee));
         vm.setEnv("UNBONDING_PERIOD", vm.toString(unbonding));
@@ -624,27 +652,35 @@ contract DeployScriptRunTest is Test {
         address pool = makeAddr("pool");
         address svr = address(new Token18());
 
-        // Mainnet with the bond token unset: refused, not the faucet token.
+        // Arc's USDC, as the mainnet stake token: a 6-decimal token at its address.
         vm.chainId(5042);
+        vm.etch(USDC, address(new Token6()).code);
+
+        // Mainnet with the stake token unset: refused, not the faucet token.
         _env(address(0), oracle, committee, 21 days);
         Deploy d = new Deploy();
-        vm.expectRevert(Deploy.BondTokenNotSet.selector);
+        vm.expectRevert(Deploy.StakeTokenNotSet.selector);
+        d.run();
+
+        // Mainnet with SVR as the stake token: refused, the stake is USDC (docs/adr/0015).
+        _env(svr, oracle, committee, 21 days);
+        vm.expectRevert(abi.encodeWithSelector(Deploy.StakeTokenInvalid.selector, svr));
         d.run();
 
         // Mainnet with an unbonding period under the floor: refused.
-        _env(svr, oracle, committee, 0);
+        _env(USDC, oracle, committee, 0);
         vm.expectRevert(abi.encodeWithSelector(Deploy.PeriodBelowFloor.selector, "UNBONDING_PERIOD", 0, 1 days));
         d.run();
 
         // Mainnet with MINIMUM_STAKE left unset, which means the testnet default: refused, the
         // figure has to be stated.
-        _env(svr, oracle, committee, 21 days);
+        _env(USDC, oracle, committee, 21 days);
         vm.expectRevert(abi.encodeWithSelector(Deploy.DefaultAmountOnMainnet.selector, "MINIMUM_STAKE", 1_000e18));
         d.run();
 
         // A stated minimum stake and no guardian: refused, since there would be no way to pause.
-        _env(svr, oracle, committee, 21 days);
-        vm.setEnv("MINIMUM_STAKE", vm.toString(uint256(10_000e18)));
+        _env(USDC, oracle, committee, 21 days);
+        vm.setEnv("MINIMUM_STAKE", vm.toString(uint256(5e6)));
         vm.expectRevert(Deploy.GuardianNotSet.selector);
         d.run();
 
@@ -654,16 +690,19 @@ contract DeployScriptRunTest is Test {
         vm.expectRevert(abi.encodeWithSelector(Deploy.GuardianNotSeparated.selector, oracle));
         d.run();
 
-        // Mainnet, valid inputs: runs, and uses up staking's initializeV2 with the period.
+        // Mainnet, valid inputs: runs, and uses up staking's initializeV2 with the period. SVR_ADDRESS is set
+        // too, and a mainnet run does not read it.
         vm.setEnv("GUARDIAN_ADDRESS", vm.toString(makeAddr("guardian")));
+        vm.setEnv("SVR_ADDRESS", vm.toString(svr));
         vm.recordLogs();
         d.run();
         (address staking, uint256 period, uint256 n) = _stakingFrom(vm.getRecordedLogs());
         assertEq(n, 1, "initializeV2 should have run exactly once");
         assertEq(period, 21 days);
         assertEq(SigvaraStaking(staking).unbondingPeriod(), 21 days);
-        assertEq(SigvaraStaking(staking).minimumStake(), 10_000e18, "the stated minimum stake is the one used");
-        assertEq(address(SigvaraStaking(staking).svrToken()), svr, "the bond token is the one supplied");
+        assertEq(SigvaraStaking(staking).minimumStake(), 5e6, "the stated minimum stake is the one used");
+        assertEq(address(SigvaraStaking(staking).svrToken()), USDC, "the stake token is Arc's USDC");
+        assertEq(d.svrToken(), address(0), "a mainnet run neither reads SVR_ADDRESS nor deploys an SVR token");
 
         // The guardian holds its role on the three registries the script deploys, and no other key does.
         {
@@ -692,7 +731,28 @@ contract DeployScriptRunTest is Test {
         (staking, period, n) = _stakingFrom(vm.getRecordedLogs());
         assertEq(n, 1);
         assertEq(period, 21 days);
-        assertTrue(address(SigvaraStaking(staking).svrToken()) != address(0));
+        assertTrue(d.svrToken() != address(0), "the faucet token was deployed");
+        assertEq(address(SigvaraStaking(staking).svrToken()), d.svrToken(), "and staking holds it");
+
+        // Testnet with SVR_ADDRESS and no stake token: staking holds that SVR token, and it is the one recorded.
+        _env(address(0), oracle, committee, 21 days);
+        vm.setEnv("SVR_ADDRESS", vm.toString(svr));
+        vm.recordLogs();
+        d.run();
+        (staking,,) = _stakingFrom(vm.getRecordedLogs());
+        assertEq(address(SigvaraStaking(staking).svrToken()), svr, "staking holds the SVR token named");
+        assertEq(d.svrToken(), svr, "and it is the one recorded");
+
+        // Testnet with a stake token named, as the rehearsal of the mainnet deploy runs: staking holds that
+        // token, and no faucet token is deployed for it.
+        address rehearsalToken = address(new Token6());
+        _env(rehearsalToken, oracle, committee, 21 days);
+        vm.setEnv("MINIMUM_STAKE", vm.toString(uint256(5e6)));
+        vm.recordLogs();
+        d.run();
+        (staking,,) = _stakingFrom(vm.getRecordedLogs());
+        assertEq(address(SigvaraStaking(staking).svrToken()), rehearsalToken, "the named stake token is held");
+        assertEq(d.svrToken(), address(0), "no faucet token without need");
 
         // EpochFees on mainnet: refused, whatever the inputs. The module is left out of launch
         // (docs/adr/0005), so even separated roles and a bond registry, which used to deploy, are
@@ -785,6 +845,7 @@ contract DeployScriptRunTest is Test {
         vm.setEnv("OPERATOR_BOND", "");
         vm.setEnv("EPOCH_LENGTH", "");
         vm.setEnv("SVR_ADDRESS", "");
+        vm.setEnv("STAKE_TOKEN_ADDRESS", "");
         vm.setEnv("ORACLE_ADDRESS", "");
         vm.setEnv("COMMITTEE_ADDRESS", "");
         vm.setEnv("UNBONDING_PERIOD", "");

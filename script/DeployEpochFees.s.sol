@@ -26,7 +26,7 @@ import "../src/SigvaraEpochFees.sol";
  *
  * Required env:
  *   DEPLOYER_PRIVATE_KEY
- *   SVR_ADDRESS      — stake-token token
+ *   SVR_ADDRESS      — the SVR token
  *   IDENTITY_ADDRESS  — SigvaraIdentity proxy
  * Optional env (default to the deployer; on mainnet neither may be the deployer):
  *   ORACLE_ADDRESS    — granted ORACLE_ROLE (the oracle wallet)
