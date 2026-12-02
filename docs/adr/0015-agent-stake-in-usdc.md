@@ -163,7 +163,7 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
 2. **A rehearsal.** Before mainnet, the deployment runs once on Arc testnet with testnet USDC as the stake token,
    from a separate checkout so that the live testnet artifact is not replaced, to check the 6-decimal amounts end
    to end. It states `MINIMUM_STAKE` in USDC's 6 decimals (`5000000`), since the script's default is written
-   for 18.
+   for 18. Run on 1 December 2026: [usdc-rehearsal.md](../usdc-rehearsal.md).
 3. **Mainnet.** The registries deploy with USDC as the stake token, as in section 4.
 4. **Arc testnet**, after the simulation run that ends on 9 December 2026. The steps go in the
    [operations runbook](../operations-runbook.md) first.
