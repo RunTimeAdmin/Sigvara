@@ -38,6 +38,14 @@ export const RETRIED = new Set([
 ]);
 
 /**
+ * The action a review-fund waits for: its funder's own funding, so it never sends from an empty
+ * wallet. The treasury is funded by hand, outside the plan, so a reviewer it funds waits for nothing.
+ */
+export function reviewFundWaitsOn(cast, from) {
+  return from === cast.treasury ? null : `fund:${from}`;
+}
+
+/**
  * Every action for hour `h` (0 is the first hour of the batch). `negativesFrom` is there for the tests,
  * which compare the plan with and without negatives.
  */

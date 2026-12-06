@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCast, GROUPS, INDEX, REVIEW, HANDOVER, BONDING, ARC_PAYERS, BASE_PAYERS, RING_PAYERS } from '../src/batch2/cast.mjs';
-import { planHour, HOURS, RETRIED, NEGATIVES_FROM, NEGATIVE_GROUPS, REFUNDS } from '../src/batch2/plan.mjs';
+import { planHour, HOURS, RETRIED, NEGATIVES_FROM, NEGATIVE_GROUPS, REFUNDS, reviewFundWaitsOn } from '../src/batch2/plan.mjs';
 import { buildCast as buildFirstCast } from '../src/cast.mjs';
 import { rng } from '../src/rng.mjs';
 
@@ -96,6 +96,16 @@ test('the reviewed agents link on day 1, and reviewers fund, pay and post in ord
   assert.equal(posts.length, funds.length * cast.reviewed.length);
   assert.ok(reviewPays.every((a) => cast.reviewed.includes(a.agent) && day(a) === REVIEW.fund));
   assert.ok(posts.every((a) => cast.reviewed.includes(a.agent) && day(a) === REVIEW.post));
+});
+
+test('every reviewer\'s funder is funded by the plan or is the treasury, so no review waits forever', () => {
+  const ids = new Set(all.map((a) => a.id));
+  const funds = all.filter((a) => a.type === 'review-fund');
+  assert.ok(funds.some((f) => f.from === cast.treasury));
+  for (const f of funds) {
+    const wait = reviewFundWaitsOn(cast, f.from);
+    assert.ok(wait === null || ids.has(wait), `${f.id} waits on ${wait}, which the plan never makes`);
+  }
 });
 
 test('setup is retried and nothing is planned past the end', () => {

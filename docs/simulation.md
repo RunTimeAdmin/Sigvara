@@ -323,7 +323,9 @@ counting from 21 November, at 04:04, 05:05 and 06:00 UTC.
   and, the next day, rates it 90 on ERC-8004 with the tag `starred`. The five share a funder, so they
   should count as one reviewer cluster. The sixth was funded by the reviewed agents' operator and
   should not count at all. A reviewed agent is held from proposals until its reviewers' funding has
-  been read.
+  been read. On day 21 only the sixth was funded: the five waited on a funding step the plan never
+  makes for the treasury. A fix on day 25 lets them fund, pay and rate in the same hour, and their
+  ratings count from the next day's snapshot, as any rating does.
 - **Ring 2:** its customers are funded by a hub wallet its operator funds, and 30% of their jobs go
   to honest agents, at ordinary prices. Per-payer caps should limit what that buys, as with the
   first ring. Nothing is slashed in this batch.
