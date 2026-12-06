@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { ethers } from 'ethers';
 import { registerAgent, depositStake, signPaymentOutcome, computeDidHash, OUTCOME_DELIVERED, OUTCOME_NOT_DELIVERED } from '@sigvara/protocol-sdk';
 import { buildCast, REVIEW } from './cast.mjs';
-import { planHour, HOURS, RETRIED } from './plan.mjs';
+import { planHour, HOURS, RETRIED, reviewFundWaitsOn } from './plan.mjs';
 import { rng } from '../rng.mjs';
 import { loadMnemonic, walletAt, agentEd25519 } from '../wallets.mjs';
 import { BASE_CHAIN_ID, BASE_USDC, AUTH_TYPES, USDC_DOMAIN, authorization, settleRequest } from './x402.mjs';
@@ -286,7 +286,8 @@ async function tick(state) {
         log(`${w.at(a.agent).address} bonded again and is Active`);
       } else if (a.type === 'review-fund') {
         if (![...REVIEW.shared, REVIEW.operatorFunded].includes(a.reviewer)) throw new Error(`${a.reviewer} is not a reviewer`);
-        if (!isDone(`fund:${a.from}`)) continue;
+        const waitFor = reviewFundWaitsOn(cast, a.from);
+        if (waitFor && !isDone(waitFor)) continue;
         const to = w.at(a.reviewer).address;
         const prior = await provider.getBalance(to);
         if (prior >= REVIEWER_GRANT / 2n) { done(a, { note: 'already funded', prior: ethers.formatEther(prior) }); continue; }
