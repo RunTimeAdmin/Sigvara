@@ -1,6 +1,6 @@
 # Sigvara roadmap
 
-As of 29 November 2026. This is the one list of what comes next. The [launch checklist](launch-checklist.md) holds the detail of each mainnet gate, and [section 8 of the whitepaper](whitepaper.md#8-roadmap) keeps the reasoning behind the main steps.
+As of 6 December 2026. This is the one list of what comes next. The [launch checklist](launch-checklist.md) holds the detail of each mainnet gate, and [section 8 of the whitepaper](whitepaper.md#8-roadmap) keeps the reasoning behind the main steps.
 
 **The goal:** someone outside the team accepts or refuses an agent in production because of its Sigvara score, on mainnet.
 
@@ -29,6 +29,8 @@ As of 29 November 2026. This is the one list of what comes next. The [launch che
 | An ADR on who rules a contested negative outcome | Done, 9 November 2026: [ADR 0011](adr/0011-who-rules-negative-outcomes.md) |
 | A limit on operators' total epoch spend, and the reads an unstaked registration adds | Done, 10 November 2026: an epoch sends at most `MAX_WRITES_PER_EPOCH` proposals, and an agent below the minimum stake is left out of the reads until a log names it ([#274](https://github.com/RunTimeAdmin/Sigvara/pull/274)). Both operators have run it since 11 November |
 | SVR launch through Tolly (checklist phase 3) | Done, 9 November 2026: the address is in [token.md](token.md) |
+| Agent stakes and oracle bonds in USDC on Arc mainnet ([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)) | Done, 1 December 2026: 5 USDC and 1,000 USDC, the deploy scripts refuse anything else there, and the deployment was [rehearsed on Arc testnet](usdc-rehearsal.md) the same day |
+| Arc testnet moves to USDC too: a new staking and bond registry, with both operators first on the version that follows a repointed stake view ([#391](https://github.com/RunTimeAdmin/Sigvara/pull/391)) | After the simulation ends on 9 December 2026 |
 | External audit, and fixing what it finds (phase 2) | Next, now that testnet runs the code it will read |
 | Registries on Arc mainnet with agent stakes and oracle bonds in USDC, mainnet keepers, pinned operators (phase 4) | After the audit's fixes |
 
