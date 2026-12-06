@@ -15,18 +15,18 @@ if (!(await reader.isTrusted(agent, 40, 1000n * 10n ** 18n))) throw new Error("n
 
 No account and no API key. [Check this live agent](https://sigvara.xyz/check?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910), or paste any address at [sigvara.xyz/check](https://sigvara.xyz/check).
 
-[![sigvara.xyz/check answering for our demo agent: 46 out of 100, read from the chain](docs/img/check-live-agent.png)](https://sigvara.xyz/check?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910)
+[![sigvara.xyz/check answering for our demo agent: 41 out of 100, read from the chain](docs/img/check-live-agent.png)](https://sigvara.xyz/check?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910)
 
 ## What you get back
 
-That agent is our demo agent. On 21 November 2026:
+That agent is our demo agent. On 6 December 2026:
 
 | | |
 |---|---|
 | Status | Active |
-| Score | 46 out of 100: payment volume 19, delivery 9, age 13, community 5 |
+| Score | 41 out of 100: payment volume 16, delivery 8, age 12, community 5 |
 | Bond at risk | 5,000 test SVR |
-| Payments | 11 settled on chain since 18 September, from 9 different payers, every one marked delivered |
+| Payments | 12 settled on chain since 18 September, from 9 different payers, every one marked delivered |
 | `isTrusted(agent, 40, 1,000 SVR)` | `true` |
 
 Every payment behind the score is [published](https://oracle.sigvara.xyz/evidence/0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19), so you can redo the arithmetic, and [this page](https://sigvara.xyz/epochs?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910) shows how the score got there. 46 is a short record: 11 payments in six weeks. A score under about 60 says little on its own, and no agent can pass 70 today, since two of the six factors need ERC-8004 feedback that no agent has yet. Read [what a fake score costs](docs/whitepaper.md#53-what-a-fake-score-costs) before you pick a threshold.
@@ -42,7 +42,7 @@ flowchart LR
 
 ## Where it stands
 
-- Runs on Arc testnet. We run both oracle operators.
+- Runs on Arc testnet. We run both oracle operators. On Arc mainnet agents will stake USDC and operators will bond it ([ADR 0015](docs/adr/0015-agent-stake-in-usdc.md), [ADR 0016](docs/adr/0016-operator-bond-in-usdc.md)). The deployment has been [rehearsed on testnet](docs/usdc-rehearsal.md).
 - Not audited yet: the [roadmap](docs/roadmap.md#mainnet) puts an external audit before mainnet. To report a problem, see [SECURITY.md](SECURITY.md).
 - Slashing has been tested live on testnet: [the drill log](docs/slash-drill-log.md).
 

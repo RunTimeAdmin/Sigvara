@@ -4,10 +4,15 @@ Sequenced by gate, not by date. The wider plan, adoption included, is the [roadm
 
 ## Where this stands
 
-As of 24 November 2026. The SVR token is on Arc mainnet; the registries and the oracle run on Arc testnet only. What runs where is in the
+As of 6 December 2026. The SVR token is on Arc mainnet; the registries and the oracle run on Arc testnet only. What runs where is in the
 [runbook](operations-runbook.md). There has been no external audit, and nobody outside the team gates on a score yet.
 
 **Done recently.**
+- On 1 December, [ADR 0015](adr/0015-agent-stake-in-usdc.md) and [ADR 0016](adr/0016-operator-bond-in-usdc.md) put the agent stake and the oracle bond on Arc mainnet in
+  USDC: 5 USDC and 1,000 USDC, and the deploy scripts refuse anything else there. The deployment was
+  [rehearsed on Arc testnet](usdc-rehearsal.md) the same day, and all 30 checks passed.
+- The first simulation batch ran its 28 days to 30 November, and [its results](simulation.md#results-of-the-first-batch)
+  are recorded.
 - The adversarial slash drill ended on 24 November, when day 21 expired C, and every prediction held
   ([slash-drill.md](slash-drill.md), [slash-drill-log.md](slash-drill-log.md)).
 - The staking upgrade, on testnet since 24 November: a cap on the challenge period below the dispute period,
@@ -17,12 +22,17 @@ As of 24 November 2026. The SVR token is on Arc mainnet; the registries and the 
 
 **Open before mainnet.**
 - An external audit, and fixing what it finds (Phase 2).
+- The 5,000,000 SVR held for the operator bonds goes to the treasury timelock ([ADR 0016](adr/0016-operator-bond-in-usdc.md), section 7,
+  step 2), and [token.md](token.md) publishes the transfer the same day.
 - The handover: moving testnet roles to a Safe and a timelock. It waited for the drill, since `executeSlash`
   needs the reporter still on the committee.
 - A review of retention by counsel, before public outcome retrieval and peer import on mainnet.
 
 **Open, and not blocking mainnet.**
 - Design partners, the first users from outside the team.
+- Recording the second simulation batch, which stops by itself on 9 December 2026.
+- Moving Arc testnet to USDC once that batch has ended ([ADR 0015](adr/0015-agent-stake-in-usdc.md), section 7, step 4), with both operators
+  first on the oracle change in [#391](https://github.com/RunTimeAdmin/Sigvara/pull/391).
 - Payer negatives on mainnet. [ADR 0011](adr/0011-who-rules-negative-outcomes.md) is built and has run on Arc testnet
   since 11 November 2026: the first negatives were taken on 14 November and count from 21 November unless refunded.
   Mainnet launches with payer outcomes positive only ([ADR 0006](adr/0006-payer-signed-outcomes.md)), so non-delivery
