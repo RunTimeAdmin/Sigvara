@@ -633,6 +633,19 @@ contract SigvaraIdentityTest is Test, RegistrationHelper {
         identity.registerAgent(agent, PUB_KEY_2, sig);
     }
 
+    /// A duplicate is refused on the stored record, before any work on its signature, so an
+    /// empty signature gets AlreadyRegistered rather than BadRegistrationSignature. On
+    /// 7 December 2026 a validly signed retry of a registration, measured on its own, used
+    /// 40,468 gas with the signature checked first and 33,371 with the duplicate check first.
+    function test_registerAgent_refusesADuplicateBeforeCheckingItsSignature() public {
+        registerSigned(identity, operator, agentPk, PUB_KEY);
+
+        bytes32 didHash = identity.computeDidHash(agent);
+        vm.expectRevert(abi.encodeWithSelector(SigvaraIdentity.AlreadyRegistered.selector, didHash));
+        vm.prank(stranger);
+        identity.registerAgent(agent, PUB_KEY_2, hex"");
+    }
+
     function test_registerAgent_tracksOperatorAgents() public {
         (address agent2, uint256 agent2Pk) = makeAddrAndKey("agent2");
         bytes32 h1 = registerSigned(identity, operator, agentPk, PUB_KEY);

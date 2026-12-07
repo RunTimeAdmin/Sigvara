@@ -744,6 +744,12 @@ contract SigvaraReputation is Initializable, TimelockedGrants, UUPSUpgradeable, 
      */
     function _maturity(bytes32 didHash) internal view returns (uint8 spendable, uint256 clock) {
         uint8 earned = getEarnedScore(didHash);
+        // Zero is all an agent with no earned score can spend, and nothing below changes
+        // that: `earned <= anchor` holds for any anchor, after a handover or not. Returning
+        // here skips the maturity reads and the identity registry call for an agent with
+        // no score yet or one a slash has zeroed.
+        if (earned == 0) return (0, block.timestamp);
+
         uint8 anchor = maturedScore[didHash];
         uint256 since = maturedAt[didHash];
 
@@ -753,7 +759,7 @@ contract SigvaraReputation is Initializable, TimelockedGrants, UUPSUpgradeable, 
         // market this is meant to price out. The score itself survives; only the right
         // to spend it is re-earned, over the same window as any other rise.
         //
-        // This runs before anything returns the earned score. It used to sit after
+        // This runs before anything returns a nonzero earned score. It used to sit after
         // `earned <= anchor`, so a score the oracle had finalized again at full maturity,
         // or one that had fallen below its anchor, went to the buyer whole.
         //
