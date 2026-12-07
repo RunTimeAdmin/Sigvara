@@ -169,8 +169,8 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
    USDC too. It states `ORACLE_BOND_AMOUNT` in USDC's 6 decimals, since the script's default is written for 18
    (`script/DeployOracleBond.s.sol:50`). Run on 1 December 2026: [usdc-rehearsal.md](../usdc-rehearsal.md).
 4. **Mainnet.** The bond registry deploys with USDC, as in section 4.
-5. **Arc testnet**, with step 4 of ADR 0015's rollout. The steps go in the [operations
-   runbook](../operations-runbook.md) first.
+5. **Arc testnet**, with step 4 of ADR 0015's rollout. The steps are in [section 10 of the
+   operations runbook](../operations-runbook.md#10-moving-the-stake-and-the-operator-bond-to-usdc).
    - A new `SigvaraOracleBond` is deployed on testnet USDC with the old registry's slasher, slash beneficiary and
      guardian, which the script takes only when they are stated (`script/DeployOracleBond.s.sol:97-98`, `:106`), and
      with a testnet figure set, as the 25,000 was, above what one faucet claim gives (`oracle/README.md:866-869`).

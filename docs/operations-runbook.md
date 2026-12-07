@@ -3,7 +3,8 @@
 For the two oracle operators on the Arc testnet: keeping and restoring state, payer-signed
 outcomes that are slow to reach the other operator, the two operators disagreeing, the event
 index the explorer pages read (section 4), the ERC-8004 publisher (section 5), payment
-chains (section 6), the slash keeper (section 7), and payer negatives (section 8). A stolen
+chains (section 6), the slash keeper (section 7), and payer negatives (section 8). Section 10
+is the one-time move of the stake and the operator bond to USDC. A stolen
 key is [incident-operator-key.md](incident-operator-key.md); bringing up an operator is
 [oracle/RUNBOOK-second-operator.md](../oracle/RUNBOOK-second-operator.md).
 
@@ -934,3 +935,218 @@ primary. Its scores went out as usual meanwhile: 1 proposed and 4 finalized in t
 curl -s https://oracle.sigvara.xyz/health | jq .creditsRemoved
 curl -s https://oracle.sigvara.xyz/evidence/<didHash> | jq '.removed'
 ```
+
+## 10. Moving the stake and the operator bond to USDC
+
+Mainnet holds the agent stake and the operator bond in USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md),
+[ADR 0016](adr/0016-operator-bond-in-usdc.md)). This section moves Arc testnet to match, once: step 4 of ADR
+0015's rollout and step 5 of ADR 0016's. Each contract takes its token at `initialize` and cannot change it,
+so each move is a new contract on testnet USDC that the registries are pointed at. The old contracts stay
+deployed and keep what was bonded in them. Each step is David's go.
+
+| | Before | After |
+|---|---|---|
+| Agent minimum stake | 1,000 SVR | 5 USDC (`5000000`), the mainnet figure |
+| Operator bond | 25,000 SVR | 50 USDC (`50000000`) |
+| Token | the faucet SVR token, 18 decimals | Arc's USDC, `0x3600000000000000000000000000000000000000`, 6 decimals |
+
+The periods stay as they are: 7 days to challenge a slash, 21 days to unbond a stake and 7 days to unbond a
+bond. The bond figure follows the reasoning of the 25,000 SVR it replaces, two and a half days of the SVR
+faucet's claims ([oracle/README.md](../oracle/README.md)). Circle's faucet gives 20 testnet USDC per address
+every two hours, so 50 USDC is two and a half claims.
+
+**Rehearsing.** The move runs against the live chain's state on a fork:
+
+```sh
+forge test --match-path test/MoveStakeFork.t.sol --fork-url https://rpc.testnet.arc.io --fork-block-number <a recent block>
+```
+
+On a fork, Arc's USDC answers `balanceOf` but reverts a `transfer`, which moves the native balance, so the
+suite puts a 6-decimal ERC-20 at USDC's address. The [1 December rehearsal](usdc-rehearsal.md) moved real
+testnet USDC through both contracts. The suite covers the move, a second run that finishes a stopped one,
+every input the script refuses, an agent bonding again and being slashed on the new contract, the
+committee's loss of its role on the old contract, and both orders of the operator bond switch.
+Without `--fork-url` its tests skip.
+
+### Before starting
+
+1. The simulation run that ends on 9 December 2026 is over and recorded.
+2. Both operators run `703c0bf` or later (`jq .commit` on each one's `/health`). That build reads the
+   stake view in effect at the block it asks about and follows `StakeViewSet`. An older one keeps
+   reading the old contract until it restarts, and its proposals for agents that have not bonded again
+   revert.
+3. No slash is Pending or Disputed on the old contract: each keeper's last run reads `0 open, 0 waiting,
+   0 held, 0 lapsed, 0 disputed` (`docker logs --tail 5 sigvara-keeper`). Executing or dropping a slash
+   needs `STAKING_CORE_ROLE` on the identity registry, which the move takes from the old contract
+   ([section 7](#7-slash-keeper), "Before rewiring staking"). The script cannot check this itself.
+4. Testnet USDC in place: 50 on each operator's wallet above its floor (10 on the primary, 1 on the
+   checker), 5 for each agent that should go on being scored, on its operator's wallet, and gas for
+   the deployer. The 1 December rehearsal deployed every registry for 0.58 USDC of gas.
+5. An epoch has just run on both operators, so the switch has most of an hour before the next.
+
+| | |
+|---|---|
+| Identity | `0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd` |
+| Reputation | `0x6603C96275e85F724Cdf74666b399365e4cA29ed` |
+| Old staking | `0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B` |
+| Old operator bond | `0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171` |
+| Slashing committee, which is also the bond's slasher | `0x045D6C1d8404297F13596061388f6598fA94a5b7` |
+| Guardian | `0x32036497e50BdACbd8117558e06888F065DeD899` |
+| Where a slashed bond goes | `0xeDC966e23318782c0241aBe1790bd221b8aCE867` |
+| Primary operator | `0x6352B8FFBc3Bdd182512Ce59Ef69d1b155Fb3943` |
+| Checker | `0x989aabd69631f81A6B2c8Ce508C32aa219EC172D` |
+
+The deployer holds the admin and upgrader roles on the registries and signs every step that is not an
+operator's. The scripts read its key from `DEPLOYER_PRIVATE_KEY`, and the `cast send` lines below use the
+same variable. Operators sign with their own keys, read into a variable as
+[RUNBOOK-second-operator.md](../oracle/RUNBOOK-second-operator.md) shows.
+
+### The operator bond, first
+
+ADR 0016 fixes the order: the new registry, both operators bonded and admitted in it, `setOperatorBond`,
+and only then do they leave the old one. Pointing the reputation registry at a registry where the operators
+are not yet active stops them: their proposals revert with `OracleNotBonded`, and what they proposed
+earlier cannot be finalized (`ProposerNotAuthorized`).
+
+1. Deploy it. Run without `--broadcast` first and check that it prints `Bond amount: 50000000` and
+   `Bond token decimals: 6`. With `--broadcast` it writes the address to `oracleBond` in
+   `deployments/5042002.json`: `<NEW_BOND>` below.
+
+   ```sh
+   BOND_TOKEN_ADDRESS=0x3600000000000000000000000000000000000000 ORACLE_BOND_AMOUNT=50000000 ORACLE_UNBONDING=604800 \
+   SLASHER_ADDRESS=0x045D6C1d8404297F13596061388f6598fA94a5b7 SLASH_BENEFICIARY=0xeDC966e23318782c0241aBe1790bd221b8aCE867 \
+   GUARDIAN_ADDRESS=0x32036497e50BdACbd8117558e06888F065DeD899 \
+     forge script script/DeployOracleBond.s.sol --rpc-url arc_testnet --broadcast --slow
+   ```
+
+2. Each operator bonds from its own wallet, keeping its floor: on Arc the bond and the gas come out of one
+   USDC balance ([arc.md](arc.md#what-is-different-about-arc)).
+
+   ```sh
+   cast send 0x3600000000000000000000000000000000000000 "approve(address,uint256)" <NEW_BOND> 50000000 \
+     --rpc-url https://rpc.testnet.arc.io --private-key "$KEY"
+   cast send <NEW_BOND> "depositBond(uint256)" 50000000 --rpc-url https://rpc.testnet.arc.io --private-key "$KEY"
+   ```
+
+3. The deployer admits both, and each then reads as active. Neither names a signer today; an operator
+   that does names it again on the new registry with `setSigner` once admitted.
+
+   ```sh
+   cast send <NEW_BOND> "admit(address)" <OPERATOR> --rpc-url https://rpc.testnet.arc.io --private-key "$DEPLOYER_PRIVATE_KEY"
+   cast call <NEW_BOND> "isActiveOperator(address)(bool)" <OPERATOR> --rpc-url https://rpc.testnet.arc.io
+   ```
+
+4. Point the reputation registry at it, and read it back:
+
+   ```sh
+   cast send 0x6603C96275e85F724Cdf74666b399365e4cA29ed "setOperatorBond(address)" <NEW_BOND> \
+     --rpc-url https://rpc.testnet.arc.io --private-key "$DEPLOYER_PRIVATE_KEY"
+   cast call 0x6603C96275e85F724Cdf74666b399365e4cA29ed "operatorBond()(address)" --rpc-url https://rpc.testnet.arc.io
+   ```
+
+   The operators need no restart. The contract checks the bond on every proposal and every finalize, and
+   the oracle reads the registry's address only for its startup log. In the next epoch both should propose
+   and finalize as before, with no `OracleNotBonded` in either log. A proposal made before the switch
+   still finalizes after it.
+5. A day later, each operator leaves the old registry with `initiateUnbond()`, and takes its 25,000 SVR
+   back with `withdrawBond()` seven days after that. Until the first `initiateUnbond`, `setOperatorBond`
+   back to the old registry undoes the switch. `initiateUnbond` makes the old record Exiting at once.
+
+### The agent stake
+
+1. Move it with `script/MoveStake.s.sol`, without `--broadcast` first. Before anything is sent, it
+   checks its inputs against the chain. It refuses another chain, a token that is not USDC at 6 decimals,
+   a minimum written in whole USDC or in 18 decimals, registries from different deployments, a stake view
+   it does not expect, a committee or guardian the old contract does not name, and a deployer that cannot
+   make the changes.
+
+   ```sh
+   IDENTITY_ADDRESS=0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd REPUTATION_ADDRESS=0x6603C96275e85F724Cdf74666b399365e4cA29ed \
+   OLD_STAKING_ADDRESS=0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B \
+   STAKE_TOKEN_ADDRESS=0x3600000000000000000000000000000000000000 MINIMUM_STAKE=5000000 \
+   COMMITTEE_ADDRESS=0x045D6C1d8404297F13596061388f6598fA94a5b7 GUARDIAN_ADDRESS=0x32036497e50BdACbd8117558e06888F065DeD899 \
+     forge script script/MoveStake.s.sol --rpc-url arc_testnet --broadcast --slow
+   ```
+
+   It deploys the new staking contract with the old one's periods, gives it the committee's and the
+   guardian's roles and `STAKING_CORE_ROLE` on both registries, points the identity registry's stake view
+   at it, and then takes `STAKING_CORE_ROLE` and the committee's role from the old one. It prints the new
+   address as `New staking proxy`: `<NEW_STAKING>` below. If a broadcast stops part way, run it again with
+   `NEW_STAKING_ADDRESS=<NEW_STAKING>` added: it checks that contract against the inputs and sends only what
+   is missing. Afterwards, run it once more with `NEW_STAKING_ADDRESS` and without `--broadcast`: it
+   should find nothing left to send.
+
+   From the block that points the stake view, every agent reads as not bonded until its operator deposits
+   on the new contract. Its status and its finalized score do not change. The reputation registry refuses
+   to propose or finalize a score for an agent that is not bonded (`AgentNotBonded`), so a proposal already
+   pending for one waits until it bonds again. The oracle reads every agent's bond again in the next epoch
+   and logs `N agent(s) below minimum stake, skipped`.
+2. Deploy a Reader for the new contract, since a Reader's registries are fixed at construction. Name a
+   registered agent as `SMOKE_AGENT` to read one agent through it.
+
+   ```sh
+   IDENTITY_ADDRESS=0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd REPUTATION_ADDRESS=0x6603C96275e85F724Cdf74666b399365e4cA29ed \
+   STAKING_ADDRESS=<NEW_STAKING> SMOKE_AGENT=<agent address> \
+     forge script script/DeployReader.s.sol --rpc-url arc_testnet --broadcast --slow
+   ```
+
+3. Agents bond again. For each agent that should go on being scored, its operator approves the new
+   contract and deposits at least the minimum:
+
+   ```sh
+   cast send 0x3600000000000000000000000000000000000000 "approve(address,uint256)" <NEW_STAKING> 5000000 \
+     --rpc-url https://rpc.testnet.arc.io --private-key "$KEY"
+   cast send <NEW_STAKING> "depositStake(bytes32,uint256)" <didHash> 5000000 \
+     --rpc-url https://rpc.testnet.arc.io --private-key "$KEY"
+   ```
+
+   The old contract keeps its stakes, and an operator can take out what is above the old minimum as
+   before. The last 1,000 SVR of an Active agent stays: `initiateWithdrawal` will not take an Active agent
+   below the old minimum, so it comes out only once the agent is no longer Active.
+4. The keepers. On each host, in `/docker/sigvara-keeper`, copy `.env` aside (`cp -p .env .env.before-usdc`),
+   set `STAKING_ADDRESS=<NEW_STAKING>`, `KEEPER_FROM_BLOCK=<the block that deployed it>` and
+   `KEEPER_SKIP_AGENTS=none`, and run `docker compose up -d`. Do it before the committee files anything on
+   the new contract. The saved scan position carries over, so each keeper reads the new contract's
+   `SlashInitiated` from where it had read the old one's, with nothing open to carry with it.
+   `KEEPER_FROM_BLOCK` is where a state rebuilt from nothing starts. C of the slash drill leaves the skip
+   list with this, since day 21 expired it.
+5. The record, in one change merged the same day:
+   - `deployments/5042002.json` names `<NEW_STAKING>` as `staking`, the new Reader as `reader`, and USDC as
+     `stakeToken` (step 1 of the bond wrote `oracleBond`). First move the old `staking` and `oracleBond`
+     entries under `implementations` to a `retired` record with their proxy addresses, or
+     `scripts/record-implementations.mjs` records each new proxy's implementation as an upgrade of the old
+     one. Then run it, and `scripts/check-bytecode.mjs`, which must match the new implementations, proxies
+     and Reader.
+   - Every other file that names an old address changes with it, except records of past runs: the slash
+     drill's documents, script and fork tests, and fork tests pinned to past blocks.
+     `scripts/check-docs.mjs` fails until `README.md` and the integration page name the new Reader, but it
+     does not notice a stale staking or bond address, so search for them:
+
+     ```sh
+     git grep -il -e 0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B -e 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 \
+       -e 0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17 -- . ':!lib'
+     ```
+
+   - The event index's `INDEX_ADDRESSES` (`deploy/docker-compose.indexer.vps.yml`) adds `<NEW_STAKING>`
+     and `<NEW_BOND>` and keeps the old two, so that their history stays served.
+   - The site formats a stake or a bond in its token's own decimals. `site/assets/explorer.js` formats both
+     as 18-decimal SVR today, and the integration example on `site/assets/integrate.js` asks for a `minBond`
+     of 1,000 tokens of 18 decimals, which no agent bonded in USDC meets.
+   - The SDK's default staking address (`packages/sdk/src/mcp.ts`) changes.
+6. Then it goes out:
+   - The changed site files are uploaded with new `?v=` tags ([deploy-testnet.md](deploy-testnet.md#8-deploying-the-site)).
+     Until then the site's app bonds into the old contract, where a stake no longer counts.
+   - The event index is redeployed as [section 4](#4-event-index) says. A new contract set makes it start
+     over from `INDEX_FROM_BLOCK` (`starting over` in its log), so `/health` answers 503 until it has caught
+     up. Meanwhile the pages say the index is behind and read the newest blocks from the chain.
+   - The SDK is released. Until then a client on its defaults reads the old contract, which still reports
+     the old stakes.
+
+### Undoing it
+
+- **The bond**, until the operators leave the old registry: `setOperatorBond(<OLD_BOND>)` on the reputation
+  registry.
+- **The stake**: `setStakeView(<OLD_STAKING>)` on the identity registry. Once the script's last step has run,
+  also grant `STAKING_CORE_ROLE` back to the old contract on both registries and the committee's role on it.
+  Agents bonded on the old contract read as bonded again at once, since it kept their stakes. A deposit made
+  on the new contract stays there until its operator withdraws it.
