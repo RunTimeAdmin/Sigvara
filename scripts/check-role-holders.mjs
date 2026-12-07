@@ -29,7 +29,8 @@
  * CHAIN_ID (default 5042) picks the artifact and the chain, for a rehearsal; RPC_URL then names the endpoint.
  * RPC_URL overrides the default endpoint. The public endpoint caps eth_getLogs at 10,000
  * blocks and throttles bursts, so the scan is chunked and paced (PACE_MS, default 500).
- * A provider with a larger range makes a late run faster.
+ * Each chunk is one request for every contract, so the run takes as long as one contract's
+ * scan. A provider with a larger range makes a late run faster.
  *
  * The replay ends at one block: AT_BLOCK, with its hash in AT_BLOCK_HASH, when
  * scripts/check-before-renounce.mjs names it, so the holders are the ones at the moment it also
@@ -41,7 +42,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { snapshotBlock, holdersAt } from './renounce-snapshot.mjs';
+import { snapshotBlock, holdersAt, logsByAddress } from './renounce-snapshot.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(join(root, 'oracle', 'index.js'));
@@ -161,20 +162,18 @@ try {
 }
 const head = snap.number;
 console.log(`at    block ${head} (${snap.hash})`);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function holdersOf(address) {
-  const logs = [];
-  for (let from = artifact.deployBlock; from <= head; from += RANGE) {
-    const to = Math.min(from + RANGE - 1, head);
-    for (const l of await provider.getLogs({ address, fromBlock: from, toBlock: to, topics: [[GRANTED, REVOKED]] })) {
-      logs.push({
-        blockNumber: l.blockNumber, index: l.index, granted: l.topics[0] === GRANTED, role: l.topics[1],
-        account: ethers.getAddress('0x' + l.topics[2].slice(26)),
-      });
-    }
-    if (to < head) await sleep(PACE_MS);
-  }
+// Every contract's history in one pass: each window is one request that names them all.
+const logsOf = await logsByAddress(
+  provider, Object.values(expected).map(spec => spec.address), artifact.deployBlock, head,
+  [[GRANTED, REVOKED]], { range: RANGE, paceMs: PACE_MS },
+);
+
+function holdersOf(address) {
+  const logs = logsOf.get(address.toLowerCase()).map(l => ({
+    blockNumber: l.blockNumber, index: l.index, granted: l.topics[0] === GRANTED, role: l.topics[1],
+    account: ethers.getAddress('0x' + l.topics[2].slice(26)),
+  }));
   return holdersAt(logs, head); // role hash -> Set of lowercase addresses
 }
 
@@ -187,7 +186,7 @@ const hashOf = {
 const nameOf = Object.fromEntries(Object.entries(hashOf).map(([n, h]) => [h, n]));
 
 for (const [name, spec] of Object.entries(expected)) {
-  const found = await holdersOf(spec.address);
+  const found = holdersOf(spec.address);
   for (const [roleName, want] of Object.entries(spec.roles)) {
     const got = [...(found.get(hashOf[roleName]) ?? [])].sort();
     const w = [...want].sort();
