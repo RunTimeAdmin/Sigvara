@@ -4,10 +4,11 @@ Sequenced by gate, not by date. The wider plan, adoption included, is the [roadm
 
 ## Where this stands
 
-As of 6 December 2026. The SVR token is on Arc mainnet; the registries and the oracle run on Arc testnet only. What runs where is in the
+As of 7 December 2026. The SVR token is on Arc mainnet; the registries and the oracle run on Arc testnet only. What runs where is in the
 [runbook](operations-runbook.md). There has been no external audit, and nobody outside the team gates on a score yet.
 
 **Done recently.**
+- On 7 December, identity and reputation on testnet moved to `8f5e34a`, which makes reading a zero score and refusing a duplicate registration cheaper. Every deployed contract now runs that build's code, and [arc.md](arc.md) names the build each one matches byte for byte.
 - On 1 December, [ADR 0015](adr/0015-agent-stake-in-usdc.md) and [ADR 0016](adr/0016-operator-bond-in-usdc.md) put the agent stake and the oracle bond on Arc mainnet in
   USDC: 5 USDC and 1,000 USDC, and the deploy scripts refuse anything else there. The deployment was
   [rehearsed on Arc testnet](usdc-rehearsal.md) the same day, and all 30 checks passed.
@@ -16,8 +17,7 @@ As of 6 December 2026. The SVR token is on Arc mainnet; the registries and the o
 - The adversarial slash drill ended on 24 November, when day 21 expired C, and every prediction held
   ([slash-drill.md](slash-drill.md), [slash-drill-log.md](slash-drill-log.md)).
 - The staking upgrade, on testnet since 24 November: a cap on the challenge period below the dispute period,
-  refusing the admin as a slash's victim and a zero-amount withdrawal, and a bound on slash evidence, with a new
-  Reader. Every deployed contract matches one build, which [arc.md](arc.md) names.
+  refusing the admin as a slash's victim and a zero-amount withdrawal, and a bound on slash evidence, with a new Reader.
 - The slash keepers went live on 5 November. The primary executed its first real slash on 19 November, against one of the simulation's ring agents, and on 23 November the admin upheld a disputed slash against another.
 
 **Open before mainnet.**
