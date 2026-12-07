@@ -32,7 +32,7 @@
   },
   "implementations": {
     "identity": {
-      "current": "0x6c7Aa1a546AcF2F495586DCEBB7472416C7F8387",
+      "current": "0x4AE52154D63aBf62Af758fBb2B35395e369e97dC",
       "history": [
         {
           "implementation": "0xb2616F4a449726b195951B6a576Aba6847e174ef",
@@ -44,13 +44,19 @@
           "replacedAt": "2026-11-16T00:06:50.835Z",
           "reproducedAt": "53d3a89",
           "note": "replaced by the upgrade to 949cc17 (standingOf, pull request 326): upgradeToAndCall in block 72491463, tx 0xf50a7d568d81416dc98c91d3b8674167abb06d847389678378ce04681b89399f"
+        },
+        {
+          "implementation": "0x6c7Aa1a546AcF2F495586DCEBB7472416C7F8387",
+          "replacedAt": "2026-12-07T16:14:59.000Z",
+          "reproducedAt": "949cc17",
+          "note": "replaced by the upgrade to 8f5e34a (a duplicate registration is refused before its signature is checked, pull request 400): upgradeToAndCall in block 76105616, tx 0x36620fc8bf2b3b54f38bec75dab255ff3646f069aea5860e5adb6ade6f5047a6"
         }
       ],
-      "recordedAt": "2026-11-16T00:06:50.835Z",
-      "reproducedAt": "949cc17"
+      "recordedAt": "2026-12-07T16:17:18.959Z",
+      "reproducedAt": "8f5e34a"
     },
     "reputation": {
-      "current": "0x461C8f61670C2c24f01Ab714818FDAdA590A3b57",
+      "current": "0xd9D7AeC39e4C36EC8F5a5877Fc59ea79A8C740c8",
       "history": [
         {
           "implementation": "0x87492399E34e5247740d0280C329e7553403404c",
@@ -86,10 +92,16 @@
           "replacedAt": "2026-11-16T00:06:50.835Z",
           "reproducedAt": "a101f07",
           "note": "replaced by the upgrade to 949cc17 (standingOf and verifyCalldata, pull request 326): upgradeToAndCall in block 72491520, tx 0x0f0ef1e343c30bd05d02f3e5eaf0e47b10ad2ac5e67561966cea85ec1fe1c95d"
+        },
+        {
+          "implementation": "0x461C8f61670C2c24f01Ab714818FDAdA590A3b57",
+          "replacedAt": "2026-12-07T16:15:33.000Z",
+          "reproducedAt": "949cc17",
+          "note": "replaced by the upgrade to 8f5e34a (a zero score skips the maturity reads, pull request 400): upgradeToAndCall in block 76105684, tx 0x3d34dd67fa5dfadf352ed2da78fc7f650c4098fd58582c3356bb0ac284f9ea50"
         }
       ],
-      "recordedAt": "2026-11-16T00:06:50.835Z",
-      "reproducedAt": "949cc17"
+      "recordedAt": "2026-12-07T16:17:18.959Z",
+      "reproducedAt": "8f5e34a"
     },
     "staking": {
       "current": "0xa62c6e05E1Cf989bE83046bEfE27e7dC0Bc4C01A",
@@ -179,8 +191,8 @@
   },
   "bytecode": {
     "note": "Every contract here, each implementation, each proxy, the SVR token, the reader and the validator, is reproduced byte for byte (immutables aside) by building reproducedAt, or the implementation's own reproducedAt where it records one; scripts/check-bytecode.mjs checks it. The tag marks the commit that records this. All are verified on the Arc explorer.",
-    "reproducedAt": "cca67e9",
-    "tag": "arc-testnet-2026-11-29",
-    "checkedAt": "2026-11-29"
+    "reproducedAt": "8f5e34a",
+    "tag": "arc-testnet-2026-12-07",
+    "checkedAt": "2026-12-07"
   }
 }

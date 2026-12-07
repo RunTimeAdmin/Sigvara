@@ -620,8 +620,8 @@ charged. The app disables every fee control rather than pointing at an address w
 code.
 
 **Deployed contracts versus `main`.** The Arc testnet proxies run the implementations recorded in
-`deployments/5042002.json`, which are the contracts at commit `4e8c56b` of 22 November 2026. The four proxies were upgraded in place with `script/Upgrade.s.sol` to `fdce1a7` on
-26 October, the staking proxy again to `f89b3b9` on 28 October and to `25c2d59` on 2 November, the oracle bond proxy to `76bbc97` the same day, the reputation proxy to `f35cbc6` on 4 November, and the reputation and oracle bond proxies to `dcad617` on 5 November and to `44ff8e8` on 10 November, and the reputation proxy to `a101f07` on 15 November, and the identity and reputation proxies to `949cc17` on 16 November, and the staking proxy to `4e8c56b` on 24 November, once the slash drill had ended. A contract
+`deployments/5042002.json`, which are the contracts at commit `8f5e34a` of 7 December 2026. The four proxies were upgraded in place with `script/Upgrade.s.sol` to `fdce1a7` on
+26 October, the staking proxy again to `f89b3b9` on 28 October and to `25c2d59` on 2 November, the oracle bond proxy to `76bbc97` the same day, the reputation proxy to `f35cbc6` on 4 November, and the reputation and oracle bond proxies to `dcad617` on 5 November and to `44ff8e8` on 10 November, and the reputation proxy to `a101f07` on 15 November, and the identity and reputation proxies to `949cc17` on 16 November, and the staking proxy to `4e8c56b` on 24 November, once the slash drill had ended, and the identity and reputation proxies to `8f5e34a` on 7 December. A contract
 change merged after that commit is not on the testnet until the next upgrade. The guardian pause, admin-ruled disputes with a veto, a lapse and a bound on late upholds, launch
 floors and ceilings, operator signers, the reporter check at slash execution, a withdrawal's claim time
 fixed when it is queued, an oracle operator's exit time fixed when it starts to leave, the refusal of evidence the admin rejected, a score's age counted from its proposal and a slash that pays the

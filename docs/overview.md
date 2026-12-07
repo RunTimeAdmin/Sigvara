@@ -95,7 +95,7 @@ source is [`deployments/5042002.json`](../deployments/5042002.json); the table b
 | `SigvaraOracleBond` | `0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171` |
 | `SigvaraReader` (one read for a contract that gates on an agent's standing, not a registry) | `0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17` |
 
-Every contract above, the implementation behind each proxy, and `SigvaraValidator` (`0x66A2F051C32CD897082840fe3bae59Df3833c263`, which answers ERC-8004 validation requests) is source-verified on the [Arc explorer](https://explorer.testnet.arc.io) and reproduced byte for byte by a build of the commit tagged `arc-testnet-2026-11-29`. To check it yourself: `git checkout arc-testnet-2026-11-29`, then `sh scripts/fetch-deps.sh && forge build && node scripts/check-bytecode.mjs` ([how](arc.md#verifying-the-deployed-code)).
+Every contract above, the implementation behind each proxy, and `SigvaraValidator` (`0x66A2F051C32CD897082840fe3bae59Df3833c263`, which answers ERC-8004 validation requests) is source-verified on the [Arc explorer](https://explorer.testnet.arc.io) and reproduced byte for byte by a build of the commit tagged `arc-testnet-2026-12-07` (the staking implementation by a build of its own recorded commit, `4e8c56b`). To check it yourself: `git checkout arc-testnet-2026-12-07`, then `sh scripts/fetch-deps.sh && forge build && node scripts/check-bytecode.mjs` ([how](arc.md#verifying-the-deployed-code)).
 
 Testnet assets have no economic value. The bond token above is a faucet ERC-20 that exists so the staking path can be exercised; it is unrelated to the mainnet SVR.
 
