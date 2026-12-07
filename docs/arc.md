@@ -39,7 +39,7 @@ fails at the fee-estimation step, retry with `--legacy`.
 **Explorer verification.** Every Arc testnet contract, each proxy and the implementation
 behind it, is source-verified on [explorer.testnet.arc.io](https://explorer.testnet.arc.io), and
 each is reproduced byte for byte by a build of the commit `deployments/5042002.json` names
-(`bytecode.reproducedAt`, tagged `arc-testnet-2026-11-29`). See [Verifying the deployed code](#verifying-the-deployed-code)
+(`bytecode.reproducedAt`, tagged `arc-testnet-2026-12-07`, or the implementation's own `reproducedAt`). See [Verifying the deployed code](#verifying-the-deployed-code)
 below. Do not add `[etherscan]` entries for `5042` / `5042002` to `foundry.toml` until Foundry
 ships chain metadata for Arc; unknown chain IDs break `forge script`.
 
@@ -661,11 +661,12 @@ when you ask for more than you hold.
 
 ### Implementation history
 
-Proxy addresses never change; these are the implementations behind them, newest first. On 26 October 2026 (Central time; 27 October 01:19 UTC) all four moved in place to the code on `main` (commit `fdce1a7`) with `script/Upgrade.s.sol`. On 28 October 2026 (Central time; 14:47 UTC) the staking proxy moved again, to the code on `main` at commit `f89b3b9`, which adds the dispute bound of pull request 94; the other three already matched that commit. On 2 November 2026 (16:28 UTC, block 70377384) the staking proxy moved to `25c2d59`, where a slash pays the committee nothing (pull request 144, [ADR 0007](adr/0007-no-slash-share-for-the-committee.md)); its deployed code matches that commit's build apart from the implementation's own address. Later that day (21:36 UTC, block 70413542) the oracle bond proxy moved to `76bbc97`, where an operator's exit time is fixed when it starts to leave (pull request 151). On 5 November 2026 (20:39 UTC, blocks 70916733 and 70916843) the reputation and oracle bond proxies moved to `dcad617` (pull request 218); the staking changes in that commit waited for the slash drill to end. On 24 November 2026 (04:08 UTC, block 73808194), once the drill had ended, the staking proxy moved to `4e8c56b`, which brings them in: a cap on the challenge period below the dispute period, refusing the admin as a slash's victim and a zero-amount withdrawal, a bound on slash evidence, and `slashState`. [`deployments/5042002.json`](../deployments/5042002.json) holds the upgrade transaction and block of each replaced implementation, and it is the record to trust over this table.
+Proxy addresses never change; these are the implementations behind them, newest first. On 26 October 2026 (Central time; 27 October 01:19 UTC) all four moved in place to the code on `main` (commit `fdce1a7`) with `script/Upgrade.s.sol`. On 28 October 2026 (Central time; 14:47 UTC) the staking proxy moved again, to the code on `main` at commit `f89b3b9`, which adds the dispute bound of pull request 94; the other three already matched that commit. On 2 November 2026 (16:28 UTC, block 70377384) the staking proxy moved to `25c2d59`, where a slash pays the committee nothing (pull request 144, [ADR 0007](adr/0007-no-slash-share-for-the-committee.md)); its deployed code matches that commit's build apart from the implementation's own address. Later that day (21:36 UTC, block 70413542) the oracle bond proxy moved to `76bbc97`, where an operator's exit time is fixed when it starts to leave (pull request 151). On 5 November 2026 (20:39 UTC, blocks 70916733 and 70916843) the reputation and oracle bond proxies moved to `dcad617` (pull request 218); the staking changes in that commit waited for the slash drill to end. On 24 November 2026 (04:08 UTC, block 73808194), once the drill had ended, the staking proxy moved to `4e8c56b`, which brings them in: a cap on the challenge period below the dispute period, refusing the admin as a slash's victim and a zero-amount withdrawal, a bound on slash evidence, and `slashState`. On 7 December 2026 (16:15 UTC, blocks 76105616 and 76105684) the identity and reputation proxies moved to `8f5e34a` (pull request 400): a duplicate registration is refused before its signature is checked, and a zero score skips the maturity reads. [`deployments/5042002.json`](../deployments/5042002.json) holds the upgrade transaction and block of each replaced implementation, and it is the record to trust over this table.
 
 | Proxy | Implementation | Released |
 |---|---|---|
-| `identity` | `0x6c7aa1a546acf2f495586dcebb7472416c7f8387` | 16 Nov, `949cc17`, `standingOf` returns the three fields the registries use (current) |
+| `identity` | `0x4ae52154d63abf62af758fbb2b35395e369e97dc` | 7 Dec, `8f5e34a`, a duplicate registration is refused before its signature is checked (current) |
+| | `0x6c7aa1a546acf2f495586dcebb7472416c7f8387` | 16 Nov, `949cc17`, `standingOf` returns the three fields the registries use |
 | | `0xfb54a76f5347d8898e950c1fc3c28e22b0f224af` | 26 Oct, `fdce1a7` |
 | | `0xb2616f4a449726b195951b6a576aba6847e174ef` | 19 Sep, operator index |
 | | `0x95d8592e7681550bee0c3e06c275ac1b94c873c6` | 19 Sep, proof of control + PendingBond |
@@ -677,7 +678,8 @@ Proxy addresses never change; these are the implementations behind them, newest 
 | | `0x169f1ada8a3568e229d24e74515b4ef889b8a6bd` | 21 Sep |
 | | `0x3501f936f629dbc2e97ae0717c501456ca8215e0` | 19 Sep, narrowed coupling |
 | | `0x28c23b766c2dabb5f2930905a5eeb660919b71ef` | 19 Sep, PendingBond activation |
-| `reputation` | `0x461c8f61670c2c24f01ab714818fdada590a3b57` | 16 Nov, `949cc17`, reads the standing alone and checks a proof from calldata (current) |
+| `reputation` | `0xd9d7aec39e4c36ec8f5a5877fc59ea79a8c740c8` | 7 Dec, `8f5e34a`, a zero score skips the maturity reads (current) |
+| | `0x461c8f61670c2c24f01ab714818fdada590a3b57` | 16 Nov, `949cc17`, reads the standing alone and checks a proof from calldata |
 | | `0xe88a04a33f13860bf92016d21027f43910839441` | 15 Nov, `a101f07`, a finalize leaves the proposal for the next one to overwrite |
 | | `0x937da57830bff5f1341b8fd9f3f7d97f48b3ba16` | 10 Nov, `44ff8e8`, a stranded score can be discarded |
 | | `0x4bbcb51fa8edac8ab3d3dc9757614b55cffba837`, `0x26cf380314962f0c912b51b40a5c123c0683ac8a` | 5 Nov, `dcad617`, a score's age runs from its proposal; 4 Nov, `f35cbc6`, a finalize keeps the time built up toward the next point |
@@ -700,15 +702,15 @@ cast storage <proxy> 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505
 Anyone can check that the code on chain is this repository's, without trusting the explorer:
 
 ```bash
-git checkout arc-testnet-2026-11-29
+git checkout arc-testnet-2026-12-07
 sh scripts/fetch-deps.sh && forge build
 node scripts/check-bytecode.mjs
 ```
 
 `check-bytecode.mjs` reads each proxy, the implementation it runs, the SVR token, the reader (`0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`) and the validator (`0x66A2F051C32CD897082840fe3bae59Df3833c263`) from the
 chain, blanks the immutables (a UUPS implementation stores its own address in one), and compares
-the rest with the build, byte for byte, source metadata included. On 29 November 2026, after the
-validator was deployed, all eleven matched the build of `cca67e9`, tagged `arc-testnet-2026-11-29`. Build in an ordinary checkout: a `lib/` that is a symlink or
+the rest with the build, byte for byte, source metadata included. On 7 December 2026, after the
+identity and reputation upgrades, ten matched the build of `8f5e34a`, tagged `arc-testnet-2026-12-07`. The eleventh, the staking implementation, runs the same code, but its metadata covers `SigvaraIdentity.sol`, which `8f5e34a` changed, so the check reports it as an expected difference: it matches the build of its own `reproducedAt`, `4e8c56b`, byte for byte. Build in an ordinary checkout: a `lib/` that is a symlink or
 junction changes the source paths solc records, and with them the metadata hash. CI runs the
 same check after every build; when main's sources have moved on since the recorded commit, a
 mismatch is expected and reported as such.
