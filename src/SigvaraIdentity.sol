@@ -302,12 +302,12 @@ contract SigvaraIdentity is Initializable, TimelockedGrants, UUPSUpgradeable, In
         if (agentAddress == address(0)) revert ZeroAgentAddress();
         if (ed25519PubKey == bytes32(0)) revert ZeroPubKey();
 
+        // Duplicates first: the signature check costs a key recovery or, for a contract agent, a call into it.
+        didHash = computeDidHash(agentAddress);
+        if (identities[didHash].registeredAt != 0) revert AlreadyRegistered(didHash);
         if (!verifyRegistration(agentAddress, msg.sender, ed25519PubKey, signature)) {
             revert BadRegistrationSignature(agentAddress);
         }
-
-        didHash = computeDidHash(agentAddress);
-        if (identities[didHash].registeredAt != 0) revert AlreadyRegistered(didHash);
 
         identities[didHash] = AgentIdentity({
             operator: msg.sender,

@@ -1416,6 +1416,30 @@ contract SigvaraReputationTest is Test, RegistrationHelper {
         assertEq(bytes4(keccak256("operatorChangedAt(bytes32)")), bytes4(0xcd46167a));
     }
 
+    /// An agent with no earned score has nothing to spend whoever holds it, so a read of one
+    /// returns before it asks the identity registry about a handover. On 7 December 2026 a
+    /// read of an unscored agent, measured on its own, used 25,640 gas with that call and
+    /// 8,188 without. Checked by the calls made rather than by gas, which CI's toolchain
+    /// counts differently.
+    function test_maturity_anUnscoredAgentSkipsTheHandoverRead() public {
+        vm.expectCall(address(identity), abi.encodeWithSelector(identity.operatorChangedAt.selector), 0);
+        assertEq(rep.getTotalScore(DID), 0);
+        assertFalse(rep.meetsThreshold(DID, 1));
+    }
+
+    /// The same for a score a slash has zeroed. The sale before it means the skipped read
+    /// would have found a handover, and the answer is zero either way.
+    function test_maturity_aZeroedScoreSkipsTheHandoverRead() public {
+        _finalizeWithMaturity(4);
+        vm.warp(block.timestamp + 25 days);
+        _sellTo(makeAddr("buyer"));
+        vm.prank(staking);
+        rep.zeroReputation(DID);
+
+        vm.expectCall(address(identity), abi.encodeWithSelector(identity.operatorChangedAt.selector), 0);
+        assertEq(rep.getTotalScore(DID), 0);
+    }
+
     /// An identity registry from before operator transfer has no operatorChangedAt.
     /// getTotalScore is what every consumer reads, so it must degrade rather than
     /// revert when the two proxies are a version apart. This is the exact failure
