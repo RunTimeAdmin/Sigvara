@@ -55,7 +55,7 @@ import {
   assessSafeHistory, safeL2Of, readSafeHistory, implementationAt, implementationProblems, MULTI_SEND_CALL_ONLY,
 } from './safe-history.mjs';
 import { proxiesCreatedBy, assessUnrecordedProxies, reviewedProxiesFrom, recordedProxies } from './deployer-created.mjs';
-import { snapshotBlock, holdersAt } from './renounce-snapshot.mjs';
+import { snapshotBlock, holdersAt, logsByAddress } from './renounce-snapshot.mjs';
 import {
   checkTimelockQueue, operationsDigest, reviewedFrom, printQueue, describeCall, pendingForReport,
   operationsFromLogs, assessTimelockOperations, TIMELOCK_INTERFACE,
@@ -400,6 +400,25 @@ async function selfTest(writeFixture = false) {
   check('a block with another hash at that number is refused',
     await refused(snapshotBlock(fake(blocks), '50', '0xbb'), 'another fork'));
   check('an RPC with no finalized block is refused', await refused(snapshotBlock(fake({}), '', ''), 'no finalized block'));
+  // The role replay reads every contract in one pass, and a provider names a log's address checksummed.
+  const C1 = ethers.getAddress(`0x${'ab'.repeat(20)}`);
+  const C2 = ethers.getAddress(`0x${'cd'.repeat(20)}`);
+  const onChain = [
+    { address: C1, blockNumber: 3, n: 'c1-first' }, { address: C2, blockNumber: 3, n: 'c2-first' },
+    { address: ethers.getAddress(`0x${'ef'.repeat(20)}`), blockNumber: 12, n: 'not asked for' },
+    { address: C2, blockNumber: 25, n: 'c2-last' },
+  ];
+  const requests = [];
+  const scanned = { getLogs: async (f) => { requests.push(f); return onChain.filter((l) => l.blockNumber >= f.fromBlock && l.blockNumber <= f.toBlock); } };
+  const split = await logsByAddress(scanned, [C1, C2.toLowerCase(), C2], 1, 25, ['0x01'], { range: 10 });
+  check('the role replay sends one request per window, naming every contract once',
+    requests.map((f) => `${f.fromBlock}-${f.toBlock}`).join() === '1-10,11-20,21-25'
+      && requests.every((f) => f.address.join() === [C1, C2].map((c) => c.toLowerCase()).join() && f.topics[0] === '0x01'),
+    JSON.stringify(requests));
+  check('each log goes to its own contract, whatever the case of its address, and one not asked for is dropped',
+    split.size === 2 && split.get(C1.toLowerCase()).map((l) => l.n).join() === 'c1-first'
+      && split.get(C2.toLowerCase()).map((l) => l.n).join() === 'c2-first,c2-last',
+    JSON.stringify([...split].map(([k, v]) => [k, v.map((l) => l.n)])));
   const env = roleReplayEnv({ PATH: 'x', AT_BLOCK: '1', SAFE: a(1), DEPLOYER_PRIVATE_KEY: 'the key', OTHER: 'y' }, 5042, 'https://rpc', { number: 77, hash: '0xcc' });
   check('the role replay is handed the gate\'s block and its hash, and nothing older',
     env.AT_BLOCK === '77' && env.AT_BLOCK_HASH === '0xcc' && env.BEFORE_RENOUNCE === '1' && env.CHAIN_ID === '5042' && env.PATH === 'x' && env.SAFE === a(1),

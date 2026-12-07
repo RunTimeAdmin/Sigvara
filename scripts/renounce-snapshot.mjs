@@ -8,7 +8,7 @@
  * everything else at it. A replay that finds another hash at that number is on another fork, or
  * a node that is not the one the gate read, and stops.
  *
- * Both functions are small on purpose: `node scripts/check-before-renounce.mjs --self-test` runs
+ * The functions are small on purpose: `node scripts/check-before-renounce.mjs --self-test` runs
  * them on a made-up provider and made-up logs.
  */
 
@@ -51,4 +51,26 @@ export function holdersAt(logs, atBlock) {
     else members.get(l.role).delete(l.account.toLowerCase());
   }
   return members;
+}
+
+/**
+ * The logs of several contracts from `fromBlock` to `toBlock`, read in one pass. Each window of
+ * `range` blocks is one eth_getLogs that names every address, and the next one waits `paceMs`,
+ * since the public endpoint caps a request at 10,000 blocks and throttles bursts. A pass for each
+ * contract would send every window once per contract.
+ *
+ * Returns Map lowercase address -> the logs the provider returned for it. A log for an address
+ * that was not asked for is dropped.
+ */
+export async function logsByAddress(provider, addresses, fromBlock, toBlock, topics, { range, paceMs = 0 }) {
+  const found = new Map(addresses.map((a) => [a.toLowerCase(), []]));
+  const address = [...found.keys()];
+  for (let from = fromBlock; from <= toBlock; from += range) {
+    const to = Math.min(from + range - 1, toBlock);
+    for (const l of await provider.getLogs({ address, fromBlock: from, toBlock: to, topics })) {
+      found.get(l.address.toLowerCase())?.push(l);
+    }
+    if (to < toBlock && paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
+  }
+  return found;
 }
