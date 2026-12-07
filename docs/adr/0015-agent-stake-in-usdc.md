@@ -165,8 +165,8 @@ This decision does not rest on SVR's price, so no 30-day average is published wi
    to end. It states `MINIMUM_STAKE` in USDC's 6 decimals (`5000000`), since the script's default is written
    for 18. Run on 1 December 2026: [usdc-rehearsal.md](../usdc-rehearsal.md).
 3. **Mainnet.** The registries deploy with USDC as the stake token, as in section 4.
-4. **Arc testnet**, after the simulation run that ends on 9 December 2026. The steps go in the
-   [operations runbook](../operations-runbook.md) first.
+4. **Arc testnet**, after the simulation run that ends on 9 December 2026. The steps are in
+   [section 10 of the operations runbook](../operations-runbook.md#10-moving-the-stake-and-the-operator-bond-to-usdc).
    - Every Pending or Disputed slash on the old `SigvaraStaking` is resolved (`src/SigvaraIdentity.sol:533-537`).
    - A new `SigvaraStaking` is deployed on testnet USDC. Identity and the reputation registry grant it
      `STAKING_CORE_ROLE` (`src/SigvaraIdentity.sol:38`, `src/SigvaraReputation.sol:87`) and revoke that role from
