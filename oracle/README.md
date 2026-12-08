@@ -88,8 +88,8 @@ other agent. It matters most for `attest`. The first outcome recorded on a payme
 a second unconfined service with `attest` can file ahead of the auditor, whose own report is then
 refused. Give `attest` to one unconfined service at most. With no variable a credential may
 write about every agent, as before, and `admin` is never confined. An entry that is not a
-didHash, or one naming a credential that does not exist, stops the process at startup, as a
-bad scope does.
+didHash, or a variable naming a credential that does not exist, stops the process at startup,
+as a bad scope does.
 
 Credentials are read once at startup and the banner lists the names it loaded, never the
 values. Revoking means deleting the variable and recreating the container with `docker compose up -d` (a plain `restart` does not re-read `env_file`), and that line is where you
@@ -999,6 +999,7 @@ and then its silence means nothing. The slash keeper (`keeper.js`) has its own s
 | `PORT` | `3030` | HTTP port |
 | `TRUSTED_PROXIES` | (empty) | Addresses or CIDR ranges, comma-separated, whose `X-Forwarded-For` is believed besides loopback. Behind a reverse proxy in a container set the proxy network, for example `172.16.0.0/12`; otherwise every visitor shares one rate-limit bucket |
 | `ORACLE_SCOPES_<NAME>` | (all) | Restricts the credential `ORACLE_TOKEN_<NAME>` to a list of `attest`, `flag`, `link`, `epoch` |
+| `ORACLE_AGENTS_<NAME>` | (all) | Confines the credential `ORACLE_TOKEN_<NAME>` to a comma-separated list of didHashes on `/attest`, `/flag`, `/flag/resolve` and `/link` |
 | `FROM_BLOCK` | `0` | Block the registry scan starts from: the identity registry's status and operator logs |
 | `LOG_CHUNK_SIZE` | `2000` | Max blocks per eth_getLogs call |
 | `FEE_REGISTRY_ADDRESS` | (empty) | SigvaraEpochFees address for fee-gated scoring |
