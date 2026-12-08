@@ -14,7 +14,7 @@
 const DEFAULT_PIECE_CHARS = 1 << 20;
 
 // Written one entry at a time. These are the sections that grow with the number of agents.
-const KEYED = new Set(['attestations', 'flags', 'links', 'attestCooldowns', 'paymentEvents', 'divergences']);
+const KEYED = new Set(['attestations', 'flags', 'flagRaisers', 'links', 'attestCooldowns', 'paymentEvents', 'divergences']);
 // And these, whose growing map is one level down: funder-scan.js keeps { wallets: { <address>: ... } }.
 const KEYED_WITHIN = new Map([['funderScanState', 'wallets']]);
 

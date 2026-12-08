@@ -393,6 +393,47 @@ function mayUse(scopes, caller, scope) {
   return !allowed || allowed.has(scope);
 }
 
+/**
+ * Which agents each credential may write about.
+ *
+ * A scope says what a credential may do and nothing about which agent it may do it to. Any
+ * credential with `attest` could put an outcome on any agent's payment, and the first outcome
+ * on a payment is final, so a second service holding `attest` could file ahead of the auditor
+ * and the auditor's own report would then be refused.
+ *
+ * Set ORACLE_AGENTS_<NAME>=<didHash>,<didHash> to confine the credential ORACLE_TOKEN_<NAME> to
+ * those agents on /attest, /flag, /flag/resolve and /link. As with scopes, unset or blank means
+ * every agent, so nothing changes until this is used, and `admin` is never confined.
+ *
+ * Throws on an entry that is not a didHash and on a credential that does not exist, for the
+ * reason readScopes does: a typo would leave the credential free to write about every agent.
+ */
+function readAgentLimits(env = process.env, credentials = new Map()) {
+  const limits = new Map();
+  for (const [key, value] of Object.entries(env)) {
+    if (!key.startsWith('ORACLE_AGENTS_') || !value || !value.trim()) continue;
+    const name = key.slice('ORACLE_AGENTS_'.length).toLowerCase();
+    const agents = new Set();
+    for (const entry of value.split(',').map((s) => s.trim()).filter(Boolean)) {
+      const didHash = parseDidHash(entry);
+      if (!didHash) throw new Error(`${key}: ${entry} is not a didHash (0x and 64 hex digits)`);
+      agents.add(didHash);
+    }
+    if (name === 'admin') continue;
+    if (!credentials.has(name)) {
+      throw new Error(`${key} confines a credential that does not exist (check the spelling of ORACLE_TOKEN_${name.toUpperCase()})`);
+    }
+    limits.set(name, agents);
+  }
+  return limits;
+}
+
+/** Whether the named caller may write about an agent. Callers with no limit may write about any. */
+function mayActOn(limits, caller, didHash) {
+  const allowed = limits && limits.get(caller);
+  return !allowed || allowed.has(didHash);
+}
+
 /** Names of credentials whose token is shorter than a random 128-bit value written in hex. */
 const MIN_TOKEN_LENGTH = 32;
 function weakCredentials(credentials) {
@@ -460,6 +501,8 @@ module.exports = {
   parseRequestTarget,
   readScopes,
   mayUse,
+  readAgentLimits,
+  mayActOn,
   weakCredentials,
   SCOPES,
   MIN_TOKEN_LENGTH,

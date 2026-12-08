@@ -58,7 +58,7 @@ ORACLE_TOKEN_HOODSCAN=...         # named `hoodscan`
 By default any of them authorises any write; the names exist for **revocation and
 attribution**. Deleting one variable revokes exactly that caller and leaves the rest
 working, which a single shared token cannot do — revoking one integration would
-mean rotating all of them. The name is logged when a flag is raised or cleared, so `flag raised on 0x… by
+mean rotating all of them. The name is logged when a flag is raised or cleared and when an outcome is recorded, so `flag raised on 0x… by
 counteraudit` is answerable where "someone with the token" was not.
 
 To give a service less than everything, restrict it. `ORACLE_SCOPES_<NAME>` takes a
@@ -75,6 +75,21 @@ unknown scope, or a restriction naming a credential that does not exist, stops t
 at startup: a typo would otherwise leave a credential with more power than you meant to give
 it. A token shorter than 32 characters still works but is named in a startup warning;
 generate them with `openssl rand -hex 32`.
+
+A scope says what a credential may do, not which agents it may do it to. To confine a
+service to its own agents, list their didHashes in `ORACLE_AGENTS_<NAME>`:
+
+```
+ORACLE_AGENTS_HOODSCAN=0x…,0x…   # HoodScan writes about these two agents and no others
+```
+
+A confined credential gets `403` on `/attest`, `/flag`, `/flag/resolve` and `/link` for any
+other agent. It matters most for `attest`. The first outcome recorded on a payment is final, so
+a second unconfined service with `attest` can file ahead of the auditor, whose own report is then
+refused. Give `attest` to one unconfined service at most. With no variable a credential may
+write about every agent, as before, and `admin` is never confined. An entry that is not a
+didHash, or one naming a credential that does not exist, stops the process at startup, as a
+bad scope does.
 
 Credentials are read once at startup and the banner lists the names it loaded, never the
 values. Revoking means deleting the variable and recreating the container with `docker compose up -d` (a plain `restart` does not re-read `env_file`), and that line is where you
@@ -418,7 +433,12 @@ a mistake is asking about the flags they raised, not what the score currently ch
 them.
 
 A 202 with `"durable": false` means the state file could not be written, as for `/flag`. Do
-not resend it without its `requestId`, which works as for `/flag`: the flags are already cleared in memory, and a second call would clear another. Flags record no owner, so a resolve clears the newest flags whichever credential raised them.
+not resend it without its `requestId`, which works as for `/flag`: the flags are already cleared in memory, and a second call would clear another.
+
+A credential clears only the flags it raised, newest first. `resolved` can therefore be less
+than `count` while `after` is above zero: the flags left were raised by another credential.
+`admin` clears any flag, and is the only caller that can clear one raised before flags recorded
+who raised them.
 
 ### `POST /link` (auth required)
 
@@ -1282,6 +1302,7 @@ The oracle persists the following to `ORACLE_STATE_PATH`:
 
 - **attestations**: Per-agent attestation counts (successful/total)
 - **flags**: Per-agent unresolved flag counts
+- **flagRaisers**: The credential that raised each flag, in the same order as that agent's flags. A build before it ignores the key and drops it on its next save, which leaves those flags for `admin` to clear
 - **links**: Agent-to-ERC-8004 identity links made with `POST /link`. Links made on chain are in **linkScanState**, with that scan's checkpoint, and come back from the chain if lost
 - **attestCooldowns**: Per-(attester, didHash) last-attestation timestamps
 - **paymentEvents**: Per-agent verified payments, one record each (`txHash`, settlement time, amount, payer, outcome, and `blockNumber` for anything credited since 3 Oct 2026). Stored individually rather than as a running total, because a total cannot be decayed. Records whose weight falls below a thousandth are pruned once per epoch. A scored-chain payment read again once its block was final carries `rereadBlock`, the finalized block it was read against, and one the chain no longer held also `removedAt` and `removedWhy` (ADR 0012); a file holding a removal is format 6, which an older build refuses

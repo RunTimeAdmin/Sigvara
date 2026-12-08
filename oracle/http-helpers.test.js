@@ -499,7 +499,7 @@ test('parseDidHash: refuses anything that is not a 32-byte hex string', () => {
 // both, and every visitor shared one bucket.
 
 const {
-  parseTrustedProxies, parseRequestTarget, readScopes, mayUse, weakCredentials, SCOPES,
+  parseTrustedProxies, parseRequestTarget, readScopes, mayUse, readAgentLimits, mayActOn, weakCredentials, SCOPES,
 } = require('./http-helpers');
 
 test('parseTrustedProxies: loopback is always trusted, anything else only when listed', () => {
@@ -649,6 +649,37 @@ test('readScopes: blank means unrestricted, and admin cannot be restricted', () 
   const scopes = readScopes({ ORACLE_SCOPES_COUNTERAUDIT: '   ', ORACLE_SCOPES_ADMIN: 'attest' }, creds);
   assert.equal(mayUse(scopes, 'counteraudit', 'epoch'), true);
   assert.equal(mayUse(scopes, 'admin', 'epoch'), true, 'the operator cannot lock itself out');
+});
+
+// ---- the agents a credential may write about -------------------------------------------
+
+const OWN_AGENT = `0x${'5c'.repeat(32)}`;
+const OTHER_AGENT = `0x${'5d'.repeat(32)}`;
+
+test('readAgentLimits: a credential with no limit may write about any agent, as before', () => {
+  const limits = readAgentLimits({}, creds);
+  for (const name of ['admin', 'counteraudit', 'hoodscan', 'unauthenticated']) {
+    assert.equal(mayActOn(limits, name, OTHER_AGENT), true, name);
+  }
+});
+
+test('readAgentLimits: a limit confines the credential it names to its agents, and no other credential', () => {
+  const limits = readAgentLimits({ ORACLE_AGENTS_HOODSCAN: ` ${OWN_AGENT.replace(/c/g, 'C')} ` }, creds);
+  assert.equal(mayActOn(limits, 'hoodscan', OWN_AGENT), true, 'read in either case, as a didHash is');
+  assert.equal(mayActOn(limits, 'hoodscan', OTHER_AGENT), false);
+  assert.equal(mayActOn(limits, 'counteraudit', OTHER_AGENT), true, 'another credential is untouched');
+});
+
+test('readAgentLimits: an entry that is not a didHash, or a credential that does not exist, is a startup failure', () => {
+  // Either would otherwise leave the credential free to write about every agent, silently.
+  assert.throws(() => readAgentLimits({ ORACLE_AGENTS_HOODSCAN: `${OWN_AGENT},0x1234` }, creds), /0x1234 is not a didHash/);
+  assert.throws(() => readAgentLimits({ ORACLE_AGENTS_HOODSCN: OWN_AGENT }, creds), /does not exist/);
+});
+
+test('readAgentLimits: blank means every agent, and admin cannot be confined', () => {
+  const limits = readAgentLimits({ ORACLE_AGENTS_HOODSCAN: '   ', ORACLE_AGENTS_ADMIN: OWN_AGENT }, creds);
+  assert.equal(mayActOn(limits, 'hoodscan', OTHER_AGENT), true);
+  assert.equal(mayActOn(limits, 'admin', OTHER_AGENT), true, 'the operator cannot lock itself out');
 });
 
 test('weakCredentials: names the credentials shorter than 32 characters, never their value', () => {
