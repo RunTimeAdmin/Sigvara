@@ -5,29 +5,31 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createFunderReader, firstFunding, UNREAD, SPAN_BLOCKS } = require('./funder-scan');
+const { createFunderReader, firstFunding, UNREAD, SPAN_BLOCKS, WALLETS_PER_READ } = require('./funder-scan');
 const { arcTooWide } = require('./test-support/refusals');
 
 const FLOOR = 10n ** 18n;
 const addr = (n) => `0x${n.toString(16).padStart(40, '0')}`;
 const WALLET = addr(0x42);
 
-/** A reader over `transfers` [{ from, to, value, block }], recording each read as [from, to]. */
+/** A reader over `transfers` [{ from, to, value, block }], recording each read as [from, to] and the wallets it asked for. */
 function reader(transfers, { fail = () => null, ...opts } = {}) {
   const reads = [];
+  const asked = [];
   const r = createFunderReader({
     floor: FLOOR,
-    readIn: async (a, from, to) => {
+    readIn: async (addresses, from, to) => {
       reads.push([from, to]);
+      asked.push(addresses);
       const err = fail(from, to);
       if (err) throw err;
       return transfers
         .map((t, i) => ({ from: t.from, to: t.to, value: t.value, blockNumber: t.block, logIndex: i }))
-        .filter((t) => t.to === a && t.blockNumber >= from && t.blockNumber <= to);
+        .filter((t) => addresses.includes(t.to) && t.blockNumber >= from && t.blockNumber <= to);
     },
     ...opts,
   });
-  return { r, reads };
+  return { r, reads, asked };
 }
 
 test('firstFunding: the largest transfer reaching the floor, in the first block that has one', () => {
@@ -113,6 +115,54 @@ test('two readers that read different distances answer the same for the same blo
   assert.equal(await near.funderOf(WALLET, 10 * SPAN_BLOCKS), UNREAD);
   await near.readWanted();
   assert.deepEqual(await near.funderOf(WALLET, 10 * SPAN_BLOCKS), await far.funderOf(WALLET, 10 * SPAN_BLOCKS));
+});
+
+test('wallets read from the same block share each read, oldest ask first and at most WALLETS_PER_READ, and each keeps its own funding', async () => {
+  const S = SPAN_BLOCKS;
+  const w = Array.from({ length: 10 }, (_, i) => addr(0x100 + i));
+  const { r, reads, asked } = reader([
+    { from: addr(7), to: w[1], value: FLOOR, block: 5 },
+    // In the same block, to another wallet in the read, and too small by itself: it names nobody.
+    { from: addr(8), to: w[2], value: FLOOR - 1n, block: 5 },
+    { from: addr(9), to: w[2], value: FLOOR, block: S + 3 },
+    { from: addr(6), to: w[9], value: FLOOR, block: S + 1 },
+  ]);
+  for (const a of w) assert.equal(await r.funderOf(a, 2 * S - 1), UNREAD);
+  assert.equal(WALLETS_PER_READ, 8);
+  assert.deepEqual(await r.readWanted(), { reads: 4, left: 0, error: null }, 'four reads, where a read for each wallet took nineteen');
+  assert.deepEqual(asked, [w.slice(0, 8), [w[0], ...w.slice(2, 8)], w.slice(8), w.slice(8)], 'the second read leaves out the wallet the first found');
+  assert.deepEqual(reads, [[0, S - 1], [S, 2 * S - 1], [0, S - 1], [S, 2 * S - 1]]);
+  assert.deepEqual(await r.funderOf(w[1], 2 * S - 1), { funder: addr(7), block: 5 });
+  assert.deepEqual(await r.funderOf(w[2], 2 * S - 1), { funder: addr(9), block: S + 3 });
+  assert.deepEqual(await r.funderOf(w[9], 2 * S - 1), { funder: addr(6), block: S + 1 });
+  for (const i of [0, 3, 8]) assert.equal(await r.funderOf(w[i], 2 * S - 1), null);
+});
+
+test('a wallet read from another block is not read with the one before it, so none of its blocks goes unread', async () => {
+  const S = SPAN_BLOCKS;
+  const [ahead, behind] = [addr(0x201), addr(0x202)];
+  const { r, reads, asked } = reader([{ from: addr(7), to: behind, value: FLOOR, block: 3 }]);
+  r.restore({ wallets: { [ahead]: { through: S - 1, want: 2 * S - 1 }, [behind]: { through: -1, want: 2 * S - 1 } } });
+  assert.deepEqual(await r.readWanted(), { reads: 2, left: 0, error: null });
+  assert.deepEqual(asked, [[ahead], [behind]]);
+  assert.deepEqual(reads, [[S, 2 * S - 1], [0, S - 1]]);
+  assert.deepEqual(await r.funderOf(behind, 2 * S - 1), { funder: addr(7), block: 3 });
+});
+
+test('a wallet asked about less far than a read it shares goes past its ask, and answers as if read alone', async () => {
+  const [far, near] = [addr(0x301), addr(0x302)];
+  const transfers = [{ from: addr(7), to: near, value: FLOOR, block: 500 }];
+  const { r, asked } = reader(transfers);
+  await r.funderOf(far, SPAN_BLOCKS - 1);
+  await r.funderOf(near, 100);
+  assert.deepEqual(await r.readWanted(), { reads: 1, left: 0, error: null });
+  assert.deepEqual(asked, [[far, near]]);
+  const alone = reader(transfers).r;
+  await alone.funderOf(near, 100);
+  await alone.readWanted();
+  for (const cap of [0, 100]) assert.deepEqual(await r.funderOf(near, cap), await alone.funderOf(near, cap));
+  assert.equal(await r.funderOf(near, 100), null, 'its funding came after the block it was asked about');
+  assert.deepEqual(await r.funderOf(near, 500), { funder: addr(7), block: 500 }, 'and is known already for a later one');
 });
 
 test('restore drops what this reader did not write, and that wallet is read again', async () => {

@@ -300,9 +300,9 @@ test('chain.firstFunder: a wallet funded, emptied by a permit and funded again i
 function ledger(transfers) {
   const reader = createFunderReader({
     floor: FUNDING_FLOOR,
-    readIn: async (a, from, to) => transfers
+    readIn: async (addresses, from, to) => transfers
       .map((t, i) => ({ from: t.from, to: t.to, value: t.value, blockNumber: t.block, logIndex: i }))
-      .filter((t) => t.to === a && t.blockNumber >= from && t.blockNumber <= to),
+      .filter((t) => addresses.includes(t.to) && t.blockNumber >= from && t.blockNumber <= to),
   });
   return async (a, cap) => {
     if ((await reader.funderOf(a, cap)) === UNREAD) await reader.readWanted();
@@ -545,6 +545,22 @@ test('end to end: a reviewer whose funding is not read yet is not counted, and i
     assert.match(oracle.logs(), /1 reviewer\(s\) with funding not read yet, skipping/);
     const served = await oracle.call('GET', `/score/${agent.didHash}`);
     assert.equal(served.body.scores.externalScore, 4 * MAX_EXTERNAL_SCORE / FULL_WEIGHT_CLUSTERS);
+  } finally {
+    await oracle.stop();
+  }
+});
+
+test('end to end: reviewer funding is read no faster than Arc\'s public RPC allows, slower than the payment scan\'s default', async () => {
+  // At the payment scan's 500 ms the reads ran into the node's limit after about 50 an epoch, and a wallet takes thousands.
+  const { w, files } = linkedWorld(5);
+  w.set('recordFunderReads', true);
+  const oracle = await startOracle({ world: w, env: { ORACLE_ADMIN_TOKEN: ADMIN }, files });
+  try {
+    await untilEpoch(oracle);
+    const budgets = oracle.calls().filter((c) => c.name === 'readFunders').map((c) => c.args[0]);
+    assert.equal(budgets.length, 1);
+    assert.equal(budgets[0].paceMs, 1_100);
+    assert.equal(budgets[0].maxReads, 1_000);
   } finally {
     await oracle.stop();
   }

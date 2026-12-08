@@ -40,6 +40,7 @@
 //     recordExternalRefresh: record each request to check the ERC-8004 registry's chain as externalRefresh
 //     recordEpochReads: record the epoch's batched reads as epochRead, with the time and the agent read
 //     recordScanRecipients: record the recipients each payment-scan getLogs asks for, as scanRecipients
+//     recordFunderReads: record the budget each read of reviewer funding is given, as readFunders
 //     bondLogs:  [{ blockNumber, didHash }] the staking and identity logs that name an agent (a stake deposited
 //                or withdrawn, a slash, a status change), and { blockNumber, minimumStake: true } for a change to
 //                the minimum stake, as readBondChanges finds them (default none)
@@ -345,7 +346,10 @@ const chain = {
     if (funder === 'unread') return 'unread';
     return funder === undefined ? null : { funder: funder.toLowerCase(), block: world().head ?? 1 };
   },
-  readFunders: async () => ({ reads: 0, left: 0, error: null }),
+  readFunders: async (budget) => {
+    if (world().recordFunderReads) record('readFunders', budget);
+    return { reads: 0, left: 0, error: null };
+  },
   getFunderState: () => ({ wallets: {} }),
   restoreFunderState() {},
   paymentBlock: async (event) => event.blockNumber ?? world().head ?? 1,

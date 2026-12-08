@@ -233,9 +233,13 @@ let lastRescanForMs = null;
 // rest to the next epoch.
 const PAYMENT_CHAIN_SCAN_BUDGET_MS = 10 * 60_000;
 // How much of an epoch goes to reading who funded reviewers (chain.readFunders): at most this many reads,
-// paced as the payment scan is, and at most as long as a payment chain's catching up.
+// and at most as long as a payment chain's catching up. Paced as the payment scan is, but never faster than
+// FUNDER_READ_PACE_MS. The payment scan's 500 ms default (payment-scan.js) no longer holds for a long run:
+// Arc testnet's public RPC refused eth_getLogs after about 60 in 41 s and answered 103 in a row 1.1 s
+// apart (7 December 2026), and at 500 ms these reads ran into its limit after about 50 an epoch.
 const FUNDER_READS_PER_EPOCH = 1_000;
 const FUNDER_READ_BUDGET_MS = PAYMENT_CHAIN_SCAN_BUDGET_MS;
+const FUNDER_READ_PACE_MS = 1_100;
 
 // Checked before anything starts, because the failure is silent: a bad interval does
 // not throw, it just runs the epoch loop flat out against the RPC.
@@ -1630,7 +1634,9 @@ async function runEpochInner() {
   // when anything was read; a reviewer not read yet does not count, and its agent waits (below).
   {
     const read = await chain.readFunders({
-      maxReads: FUNDER_READS_PER_EPOCH, paceMs: paymentScanCfg.paceMs, deadline: Date.now() + FUNDER_READ_BUDGET_MS,
+      maxReads: FUNDER_READS_PER_EPOCH,
+      paceMs: Math.max(paymentScanCfg.paceMs, FUNDER_READ_PACE_MS),
+      deadline: Date.now() + FUNDER_READ_BUDGET_MS,
     });
     if (read.reads) {
       persistState();

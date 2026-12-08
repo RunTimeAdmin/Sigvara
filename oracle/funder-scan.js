@@ -12,7 +12,8 @@
 // So the transfers in are read instead, from block 0 to the block asked about, and the first one that
 // reaches the floor by itself names the funder (the largest, where one block holds several). Every
 // change to a native balance on Arc emits Transfer from 0xffff…fffe (docs/arc.md), so that is one log
-// filter. At Arc's 10,000-block limit it is thousands of reads a wallet, so they are spread over epochs
+// filter, and it takes a list of recipients, so the wallets read from the same block share each read. At
+// Arc's 10,000-block limit it is thousands of reads a wallet, so they are spread over epochs
 // (readWanted), and how far each wallet has been read is kept in the state file. Until a wallet is read
 // as far as it is asked about, funderOf answers UNREAD.
 //
@@ -32,6 +33,10 @@ const { readSplitting } = require('./log-spans');
 // Arc's limit for one eth_getLogs, measured 4 November 2026. A node that allows less refuses the span,
 // and it is halved.
 const SPAN_BLOCKS = 10_000;
+
+// The most wallets one read asks for, as a list in the recipient's topic. Both of Arc testnet's public
+// RPCs answered a list of 14 in one eth_getLogs (7 December 2026).
+const WALLETS_PER_READ = 8;
 
 const UNREAD = 'unread';
 
@@ -68,9 +73,9 @@ function usableEntry(e) {
  * furthest block asked about and not yet read, and when it was last asked about by `now()`, in ms.
  * Wallets are read in the order they were first asked about.
  *
- * `readIn(address, from, to)` answers the transfers into `address` in blocks [from, to] as
- * [{ from, value, blockNumber, logIndex }], `from` lowercased and `value` a BigInt, and throws when the
- * node cannot answer. `floor` is reviewers.FUNDING_FLOOR.
+ * `readIn(addresses, from, to)` answers the transfers into any of `addresses` in blocks [from, to] as
+ * [{ to, from, value, blockNumber, logIndex }], `to` and `from` lowercased and `value` a BigInt, and
+ * throws when the node cannot answer. `floor` is reviewers.FUNDING_FLOOR.
  */
 function createFunderReader({ readIn, floor, wait = sleep, now = Date.now }) {
   let state = { wallets: {} };
@@ -115,29 +120,42 @@ function createFunderReader({ readIn, floor, wait = sleep, now = Date.now }) {
   /**
    * Reads the wallets asked about, oldest ask first, a span at a time, until each is read as far as asked
    * or its funding is found, or `maxReads` reads have been made, or this host's clock passes `deadline`.
-   * `paceMs` between reads. A read that fails stops it, keeping what was read before. Returns
-   * { reads, left, error }: the reads made, the wallets still to read, and the failure if there was one.
-   * Then holds the cache to its bound (dropIdle).
+   * The wallets after it still to read from the same block share each read, up to WALLETS_PER_READ in
+   * all, so the reviewers one epoch asked about are read together. `paceMs` between reads. A read that
+   * fails stops it, keeping what was read before. Returns { reads, left, error }: the reads made, the
+   * wallets still to read, and the failure if there was one. Then holds the cache to its bound (dropIdle).
    */
   async function readWanted({ maxReads = Infinity, deadline = Infinity, paceMs = 0 } = {}) {
     let reads = 0;
     const left = () => Object.values(state.wallets).filter((e) => e.want !== undefined).length;
+    const open = (e) => e.want !== undefined && e.funder === undefined && e.through < e.want;
+    const queue = Object.entries(state.wallets);
     try {
-      for (const [address, e] of Object.entries(state.wallets)) {
-        while (e.want !== undefined && e.funder === undefined && e.through < e.want) {
+      for (let i = 0; i < queue.length; i++) {
+        const [address, e] = queue[i];
+        while (open(e)) {
           if (reads >= maxReads || Date.now() >= deadline) return { reads, left: left(), error: null };
+          // Every wallet before this one has nothing left to read, so the others at its cursor come after it.
+          const group = [queue[i]];
+          for (let j = i + 1; j < queue.length && group.length < WALLETS_PER_READ; j++) {
+            if (open(queue[j][1]) && queue[j][1].through === e.through) group.push(queue[j]);
+          }
           const from = e.through + 1;
           const to = Math.min(e.want, from + SPAN_BLOCKS - 1);
           const logs = await readSplitting(async (a, b) => {
             if (reads > 0 && paceMs) await wait(paceMs);
             reads += 1;
-            return readIn(address, a, b);
+            return readIn(group.map(([w]) => w), a, b);
           }, from, to);
           // The funding before the cursor, and the cursor only once its read is in, so a save made at any
-          // point never says a block was read that was not.
-          const first = firstFunding(logs, floor);
-          if (first) Object.assign(e, { funder: first.from, block: first.blockNumber });
-          e.through = to;
+          // point never says a block was read that was not. A wallet asked about less far than this span
+          // goes past its ask, which changes no answer (answer).
+          for (const [w, entry] of group) {
+            const first = firstFunding(logs.filter((t) => t.to === w), floor);
+            if (first) Object.assign(entry, { funder: first.from, block: first.blockNumber });
+            entry.through = to;
+            if (!open(entry)) delete entry.want;
+          }
         }
         delete e.want;
       }
@@ -167,4 +185,4 @@ function createFunderReader({ readIn, floor, wait = sleep, now = Date.now }) {
   return { funderOf, readWanted, getState, restore };
 }
 
-module.exports = { createFunderReader, firstFunding, UNREAD, SPAN_BLOCKS, WALLETS_KEPT, IN_USE_MS };
+module.exports = { createFunderReader, firstFunding, UNREAD, SPAN_BLOCKS, WALLETS_PER_READ, WALLETS_KEPT, IN_USE_MS };
