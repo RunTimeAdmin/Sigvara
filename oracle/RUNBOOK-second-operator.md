@@ -124,8 +124,8 @@ cast call 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 "bondAmount()(uint256)" --r
   `sigvara_oracle_finalize_throttled_total`, apart from `sigvara_oracle_propose_total{result="error"}`
   and `sigvara_oracle_finalize_total{result="error"}`, which should keep meaning that this operator could not do its job. The
   next epoch retries on its own, so the cost is up to an hour of delay, against a six-hour
-  challenge window. A read still refused once its retries run out costs that agent's epoch the
-  same way, before anything is sent. It is logged as `RPC throttled one of its reads` and counted as
+  challenge window. A scoring read still refused once its retries run out costs that agent's epoch the
+  same way, before its proposal is sent. It is logged as `RPC throttled one of its reads` and counted as
   `sigvara_oracle_agents_held_by_throttled_read_total`, not as a throttled proposal.
 
   If those counters climb, **do not lower `LOG_CHUNK_SIZE`.** An earlier version of this
