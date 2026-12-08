@@ -241,7 +241,7 @@ function arcNode(transfers) {
       assert.equal(address, '0xfffffffffffffffffffffffffffffffffffffffe');
       return transfers
         .map((t, i) => ({ ...t, i }))
-        .filter((t) => word(t.to) === topics[2] && t.block >= fromBlock && t.block <= toBlock)
+        .filter((t) => [topics[2]].flat().includes(word(t.to)) && t.block >= fromBlock && t.block <= toBlock)
         .map((t) => ({ topics: [topics[0], word(t.from), word(t.to)], data: `0x${t.value.toString(16).padStart(64, '0')}`, blockNumber: t.block, index: t.i }));
     },
   };
