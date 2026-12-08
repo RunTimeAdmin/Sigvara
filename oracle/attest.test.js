@@ -209,6 +209,37 @@ test('an outcome, once recorded, cannot be changed', async () => {
   assert.equal((await evidence(agent.didHash))[0].success, false, 'the audited result stands');
 });
 
+// The first outcome on a payment is final, and any credential with `attest` could give one to any agent's payment.
+// A second service holding `attest` could file ahead of the auditor, whose own report was then refused.
+test('attack: a credential confined to other agents cannot file an outcome ahead of the auditor', async () => {
+  const w = new World();
+  const own = w.addAgent();
+  const audited = w.addAgent();
+  const TOOLING = 'd'.repeat(64);
+  const o = await startOracle({
+    world: w,
+    env: { ...REQUIRED_ENV, ORACLE_TOKEN_TOOLING: TOOLING, ORACLE_AGENTS_TOOLING: own.didHash },
+  });
+  const report = (didHash, txHash, success, token) => o.call('POST', '/attest', { didHash, success, payment: { txHash } }, token);
+  try {
+    const tx = w.addTx([{ from: wallet(), to: audited.agentAddress, value: 5n * USDC }]);
+    const early = await report(audited.didHash, tx, false, TOOLING);
+    assert.equal(early.status, 403, early.text);
+
+    const auditor = await report(audited.didHash, tx, true, AUDITOR);
+    assert.equal(auditor.status, 200, auditor.text);
+    assert.equal(auditor.body.outcomeRecorded, true, 'the auditor\'s outcome is the one recorded');
+    assert.match(o.logs(), new RegExp(`outcome success on ${audited.didHash} for ${tx} by counteraudit`, 'i'));
+
+    const ownTx = w.addTx([{ from: wallet(), to: own.agentAddress, value: 5n * USDC }]);
+    const mine = await report(own.didHash, ownTx, false, TOOLING);
+    assert.equal(mine.status, 200, mine.text);
+    assert.equal(mine.body.outcomeRecorded, true, 'its own agent still takes its outcome');
+  } finally {
+    await o.stop();
+  }
+});
+
 // ---- replays and cooldowns -------------------------------------------------------------
 
 test('a refused replay does not lock the payer out of the agent', async () => {

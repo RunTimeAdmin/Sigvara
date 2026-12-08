@@ -522,11 +522,61 @@ test('an unrestricted credential keeps every scope', async () => {
   }
 });
 
+// One `flag` scope covers raising and clearing, and a flag recorded nobody, so a service that could flag
+// could clear the flags the operator had raised.
+test('attack: a flag credential cannot clear a flag another credential raised', async () => {
+  const did = `0x${'6d'.repeat(32)}`;
+  assert.equal((await oracle.call('POST', '/flag', { didHash: did }, ADMIN)).status, 200);
+  const theirs = await oracle.call('POST', '/flag/resolve', { didHash: did }, FLAGGER);
+  assert.equal(theirs.status, 200, theirs.text);
+  assert.equal(theirs.body.resolved, 0, 'the operator\'s flag stands');
+  assert.equal(theirs.body.after, 1);
+
+  assert.equal((await oracle.call('POST', '/flag', { didHash: did }, FLAGGER)).body.flags, 2);
+  const own = await oracle.call('POST', '/flag/resolve', { didHash: did, count: 5 }, FLAGGER);
+  assert.equal(own.body.resolved, 1, 'its own flag, and only that one');
+  assert.equal(own.body.after, 1);
+
+  const operator = await oracle.call('POST', '/flag/resolve', { didHash: did }, ADMIN);
+  assert.equal(operator.body.resolved, 1, 'the operator clears any flag');
+  assert.equal((await oracle.call('GET', `/score/${did}`)).body.flags, 0);
+});
+
+test('a credential confined to some agents is refused on every other agent, and admin is never confined', async () => {
+  const own = `0x${'5c'.repeat(32)}`;
+  const TOOLING = 'd'.repeat(64);
+  const confined = await startOracle({
+    world: new World(),
+    env: { ORACLE_ADMIN_TOKEN: ADMIN, ORACLE_TOKEN_TOOLING: TOOLING, ORACLE_AGENTS_TOOLING: own },
+  });
+  try {
+    for (const [path, body] of [
+      ['/attest', { didHash: DID, success: false, attester: 'tooling' }],
+      ['/flag', { didHash: DID }],
+      ['/flag/resolve', { didHash: DID }],
+      ['/link', { didHash: DID, agentId: 1 }],
+    ]) {
+      const r = await confined.call('POST', path, body, TOOLING);
+      assert.equal(r.status, 403, `${path}: ${r.text}`);
+    }
+    assert.equal((await confined.call('POST', '/flag', { didHash: own }, TOOLING)).status, 200, 'its own agent');
+    const attested = await confined.call('POST', '/attest', { didHash: own, success: false, attester: 'tooling' }, TOOLING);
+    assert.equal(attested.status, 200, attested.text);
+    assert.equal((await confined.call('POST', '/flag', { didHash: DID }, ADMIN)).status, 200);
+    assert.match(confined.logs(), /credentials confined to agents: tooling=1/);
+    assert.match(confined.logs(), new RegExp(`outcome failure on ${own} by tooling`));
+  } finally {
+    await confined.stop();
+  }
+});
+
 test('the oracle refuses to start on a scope or proxy setting it cannot read', async () => {
   const base = { ORACLE_ADMIN_TOKEN: ADMIN, ORACLE_TOKEN_COUNTERAUDIT: AUDITOR };
   const cases = [
     [{ ORACLE_SCOPES_COUNTERAUDIT: 'atest' }, /unknown scope atest/],
     [{ ORACLE_SCOPES_COUNTERAUDT: 'attest' }, /does not exist/],
+    [{ ORACLE_AGENTS_COUNTERAUDIT: `${DID},0x1234` }, /0x1234 is not a didHash/],
+    [{ ORACLE_AGENTS_COUNTERAUDT: DID }, /confines a credential that does not exist/],
     [{ TRUSTED_PROXIES: 'banana' }, /TRUSTED_PROXIES/],
     [{ TRUSTED_PROXIES: '172.16.0.0/40' }, /prefix/],
   ];

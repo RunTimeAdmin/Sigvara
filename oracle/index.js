@@ -31,7 +31,8 @@ const { numberSetting } = require('./config');
 const {
   json, readBody, uncaughtReply, readCredentials, identifyCaller, mayAttestUnauthenticated, parseScorePath, parseDidHash,
   rateLimited, clientKey, adminTokenPolicyError, runningCommit,
-  parseTrustedProxies, parseRequestTarget, readScopes, mayUse, weakCredentials, MIN_TOKEN_LENGTH, ATTEST_MAX_BODY_SIZE,
+  parseTrustedProxies, parseRequestTarget, readScopes, mayUse, readAgentLimits, mayActOn, weakCredentials, MIN_TOKEN_LENGTH,
+  ATTEST_MAX_BODY_SIZE,
 } = require('./http-helpers');
 const payments = require('./payments');
 const merkle = require('./merkle');
@@ -303,6 +304,7 @@ try {
 // more power than the operator meant it to have.
 try {
   cfg.scopes = readScopes(process.env, cfg.credentials);
+  cfg.agents = readAgentLimits(process.env, cfg.credentials);
 } catch (err) {
   console.error(`[oracle] ${err.message}`);
   process.exit(1);
@@ -3723,6 +3725,11 @@ async function handleRequest(req, res) {
         metrics.inc('attestRejectedOther');
         return json(res, 400, { error: 'didHash must be a 32-byte hex string' });
       }
+      // A credential confined to other agents is refused here, as one without the scope is above. The first
+      // outcome on a payment is final, so letting it through would let it file ahead of the auditor.
+      if (caller && !mayActOn(cfg.agents, caller, didHash)) {
+        return json(res, 403, { error: 'Forbidden' });
+      }
       // A leg that already holds its payer's outcome is refused before any chain read: the
       // answer cannot change, and otherwise every replay costs this oracle's node the full check.
       if (signedOutcome && typeof body.payment?.txHash === 'string'
@@ -3983,6 +3990,11 @@ async function handleRequest(req, res) {
       if (outcome === true) att.successful++;
       attestations.set(didHash, att);
       if (throttled) recordAttestation(attester, didHash);
+      // Attributed, as a flag is. With several credentials an outcome needs a name beside it, and the outcomes a
+      // leaked token filed can then be found. With verification off there is no payment: the tally is the outcome.
+      if (outcome !== null && (outcomeRecorded || !credited)) {
+        console.log(`[oracle] outcome ${outcome ? 'success' : 'failure'} on ${didHash}${credited ? ` for ${credited.txHash}` : ''} by ${caller}`);
+      }
       // Said as it is. A failed save leaves the attestation in memory, to be written by the next save that works,
       // and a restart before then loses it: an attested outcome is on no chain to be found again. Answering 200
       // would tell the submitter it counted for good. 202 says it was taken and is not yet safe, and /health is
@@ -4160,12 +4172,14 @@ async function handleRequest(req, res) {
       const body = await readBody(req);
       const didHash = parseDidHash(body.didHash);
       if (!didHash) return json(res, 400, { error: 'didHash must be a 32-byte hex string' });
+      if (!mayActOn(cfg.agents, caller, didHash)) return json(res, 403, { error: 'Forbidden' });
       const requestId = parseRequestId(body.requestId);
       if (requestId === false) return json(res, 400, { error: 'requestId must be a string of 1 to 128 characters' });
       const replyKey = requestId && `/flag\n${didHash}\n${requestId}`;
       const earlier = replyKey && rememberedReply(caller, replyKey);
       if (earlier) return replayReply(res, earlier);
-      const raised = addFlag(didHash);
+      // Kept with the flag, so that /flag/resolve can tell whose it is.
+      const raised = addFlag(didHash, Date.now(), caller);
       const durable = persistState();
       metrics.inc('flagsReceived');
       // Attributed. "Someone with the token flagged this agent" stops being an answer
@@ -4188,10 +4202,10 @@ async function handleRequest(req, res) {
   // Token-gated like /flag, and for a stronger reason: this one raises a score. It
   // stays off the public proxy entirely.
   //
-  // Flags carry no owner, so this clears the newest flags on the agent whoever raised
-  // them: with two or more flag credentials, one can clear another's. Recording who
-  // raised each flag changes the state file's format, which an older build would
-  // misread, so it waits for a format change of its own.
+  // A credential clears only the flags it raised. One `flag` scope covers raising and
+  // clearing, so when flags carried no owner, any service that could flag could clear
+  // every other's, the operator's included. `admin` clears any flag, and is the only
+  // caller that can clear one raised before flags were attributed (store.js, flagRaisers).
   if (req.method === 'POST' && pathname === '/flag/resolve') {
     if (overLimit(req, res, 'write')) return;
     const caller = identifyCaller(req.headers, cfg.credentials);
@@ -4202,13 +4216,16 @@ async function handleRequest(req, res) {
       const didHash = parseDidHash(body.didHash);
       const { count } = body;
       if (!didHash) return json(res, 400, { error: 'didHash must be a 32-byte hex string' });
+      if (!mayActOn(cfg.agents, caller, didHash)) return json(res, 403, { error: 'Forbidden' });
       const requestId = parseRequestId(body.requestId);
       if (requestId === false) return json(res, 400, { error: 'requestId must be a string of 1 to 128 characters' });
       const replyKey = requestId && `/flag/resolve\n${didHash}\n${requestId}`;
       const earlier = replyKey && rememberedReply(caller, replyKey);
       if (earlier) return replayReply(res, earlier);
 
-      const result = resolveFlags(didHash, count ?? 1);
+      // With no credentials at all (a loopback run), every caller is the operator.
+      const clearsAny = caller === 'admin' || cfg.credentials.size === 0;
+      const result = resolveFlags(didHash, count ?? 1, clearsAny ? undefined : caller);
       // Persist only on a real change, so a no-op call does not rewrite the state file.
       let durable = true;
       if (result.resolved > 0) {
@@ -4236,6 +4253,7 @@ async function handleRequest(req, res) {
       const didHash = parseDidHash(body.didHash);
       const { agentId } = body;
       if (!didHash) return json(res, 400, { error: 'didHash must be a 32-byte hex string' });
+      if (!mayActOn(cfg.agents, caller, didHash)) return json(res, 403, { error: 'Forbidden' });
       if (agentId === undefined || agentId === null) {
         return json(res, 400, { error: 'didHash and agentId required' });
       }
@@ -4502,6 +4520,9 @@ server.listen(cfg.port, cfg.host, () => {
   console.log(`[oracle] write credentials: ${cfg.credentials.size ? [...cfg.credentials.keys()].join(', ') : 'NONE (writes are unauthenticated)'}`);
   if (cfg.scopes.size) {
     console.log(`[oracle] restricted credentials: ${[...cfg.scopes].map(([n, s]) => `${n}=${[...s].join('+')}`).join(', ')}`);
+  }
+  if (cfg.agents.size) {
+    console.log(`[oracle] credentials confined to agents: ${[...cfg.agents].map(([n, a]) => `${n}=${a.size}`).join(', ')}`);
   }
   // Names only. A short token is a warning, not a refusal: a running deployment may hold
   // one, and refusing at startup would turn a restart into an outage. A new token should

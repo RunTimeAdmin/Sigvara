@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   flags,
+  flagRaisers,
   addFlag,
   flagCount,
   decayedFlagCount,
@@ -399,6 +400,50 @@ test('resolveFlags: clears the newest first', () => {
   resolveFlags(DID_D, 1);
   assert.deepEqual(flags.get(DID_D), [old], 'the older flag survives');
   flags.delete(DID_D);
+});
+
+// --- who raised a flag ------------------------------------------------------
+// One `flag` scope covers raising and clearing, and flags recorded no owner, so any
+// credential that could flag could clear every other credential's flags, the
+// operator's included.
+
+test('resolveFlags: a credential clears only the flags it raised, newest first', () => {
+  const did = '0xccc3';
+  addFlag(did, 1, 'admin');
+  addFlag(did, 2, 'hoodscan');
+  addFlag(did, 3, 'admin');
+  addFlag(did, 4, 'hoodscan');
+  // Before flags were attributed, this cleared the newest flag on the agent, whoever raised it.
+  assert.deepEqual(resolveFlags(did, 1, 'hoodscan'), { before: 4, after: 3, resolved: 1 });
+  assert.deepEqual(flags.get(did), [1, 2, 3]);
+  assert.deepEqual(resolveFlags(did, 9, 'hoodscan'), { before: 3, after: 2, resolved: 1 }, 'clamped to its own');
+  assert.deepEqual(resolveFlags(did, 1, 'counteraudit'), { before: 2, after: 2, resolved: 0 });
+  assert.deepEqual(flags.get(did), [1, 3]);
+  assert.deepEqual(flagRaisers.get(did), ['admin', 'admin']);
+  // Left out, as it is for the operator, any flag goes.
+  assert.deepEqual(resolveFlags(did, 9), { before: 2, after: 0, resolved: 2 });
+  assert.equal(flagRaisers.has(did), false, 'no names left behind');
+});
+
+test('resolveFlags: a flag with no recorded raiser is cleared only by a caller who may clear any', () => {
+  const did = '0xccc4';
+  // As a file from before flags were attributed loads, or one a build that drops the names saved.
+  flags.set(did, [1, 2]);
+  addFlag(did, 3, 'hoodscan');
+  assert.deepEqual(resolveFlags(did, 9, 'hoodscan'), { before: 3, after: 2, resolved: 1 });
+  assert.deepEqual(resolveFlags(did, 9, 'hoodscan'), { before: 2, after: 2, resolved: 0 });
+  assert.deepEqual(resolveFlags(did, 9), { before: 2, after: 0, resolved: 2 });
+});
+
+test('pruneFlags: the names stay with the flags they belong to', () => {
+  const did = '0xccc5';
+  const now = 1_800_000_000_000;
+  addFlag(did, now - 500 * DAY, 'admin');
+  addFlag(did, now, 'hoodscan');
+  pruneFlags(0.001, now);
+  assert.deepEqual(flags.get(did), [now]);
+  assert.deepEqual(flagRaisers.get(did), ['hoodscan']);
+  resolveFlags(did, 9);
 });
 
 // --- checker divergences ----------------------------------------------------------
@@ -1003,6 +1048,39 @@ test('persist: keeps how far reviewer funding was read, in a file that stays at 
   // A build before it reads only the keys it knows, so it takes the file and drops this on its next save.
   assert.equal(r.version, 1);
   assert.deepEqual(r.back, funders);
+});
+
+test('persist: keeps who raised each flag, in a file that stays at version 1', () => {
+  const now = Date.now();
+  const out = inChildWithFiles({}, `
+    const fs = require('fs');
+    const s = require('./store');
+    s.addFlag('did-a', ${now}, 'admin');
+    s.addFlag('did-a', ${now}, 'hoodscan');
+    s.persist();
+    const written = JSON.parse(fs.readFileSync(process.env.ORACLE_STATE_PATH, 'utf8'));
+    s.load();
+    const back = Object.fromEntries(s.flagRaisers);
+    // One name short of its flags, as an edit by hand could leave it: it cannot say whose each flag is.
+    written.flagRaisers['did-a'] = ['hoodscan'];
+    fs.writeFileSync(process.env.ORACLE_STATE_PATH, JSON.stringify(written));
+    s.load();
+    console.log(JSON.stringify({
+      version: written.schemaVersion,
+      back,
+      misaligned: Object.fromEntries(s.flagRaisers),
+      flags: s.flagCount('did-a'),
+      cleared: s.resolveFlags('did-a', 9, 'hoodscan').resolved,
+    }));
+  `);
+  // A build before it reads only the keys it knows, so it takes the file and drops the names on its next save.
+  assert.deepEqual(lastJson(out), {
+    version: 1,
+    back: { 'did-a': ['admin', 'hoodscan'] },
+    misaligned: {},
+    flags: 2,
+    cleared: 0,
+  });
 });
 
 test('attack: a pruned payment stays refused after the half-life is raised, decay is switched off, or the oracle restarts', () => {

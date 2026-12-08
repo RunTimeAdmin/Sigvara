@@ -37,6 +37,15 @@ const attestations = new Map();
 // has behaved for months should not still be paying for a single old flag. Storing the
 // times is what makes that possible; a count cannot be aged.
 const flags = new Map();
+// didHash → the name of the credential that raised each flag, in the same order as `flags`, or
+// null for a flag raised before flags were attributed. /flag/resolve reads it so that a
+// credential can clear only the flags it raised.
+//
+// A key of its own rather than a change to `flags`, so it needs no format version: a build
+// before it ignores the key and drops it on its next save. That loses the names and nothing
+// else, and a flag with no name can be cleared only by `admin`. A list that does not match its
+// flags in length names nobody, for the same reason: it cannot say which flag is whose.
+const flagRaisers = new Map();
 
 // Shorter than the 90-day payment half-life by default. A flag is an accusation
 // nobody has had to substantiate, so it should fade faster than evidence that was
@@ -150,8 +159,12 @@ let funderScanState = null;
  *
  * The entry is deleted at zero rather than left as 0, so the state file does not grow a
  * permanent record of every agent ever flagged.
+ *
+ * `raisedBy` limits it to the flags that credential raised. One `flag` scope covers raising
+ * and clearing, so without it any credential that could flag could clear every other's. Left
+ * out, it clears flags whoever raised them, which is for the operator.
  */
-function resolveFlags(didHash, count = 1) {
+function resolveFlags(didHash, count = 1, raisedBy = undefined) {
   const list = flags.get(didHash) ?? [];
   const before = list.length;
   const n = Math.floor(Number(count));
@@ -160,20 +173,47 @@ function resolveFlags(didHash, count = 1) {
   // Newest first. The case this exists for is an automated producer misfiring, and the
   // flags it just raised are the ones at the end. Removing the oldest would leave the
   // mistake in place and clear whatever legitimate flag preceded it.
-  const after = Math.max(0, before - n);
-  if (after === 0) flags.delete(didHash);
-  else flags.set(didHash, list.slice(0, after));
+  const names = raisersOf(didHash, before);
+  const kept = [];
+  let left = n;
+  for (let i = before - 1; i >= 0; i -= 1) {
+    if (left > 0 && (raisedBy === undefined || names[i] === raisedBy)) left -= 1;
+    else kept.push(i);
+  }
+  kept.reverse();
+  const after = kept.length;
+  if (after === 0) {
+    flags.delete(didHash);
+    flagRaisers.delete(didHash);
+  } else if (after !== before) {
+    flags.set(didHash, kept.map((i) => list[i]));
+    setRaisers(didHash, kept.map((i) => names[i]));
+  }
   return { before, after, resolved: before - after };
 }
 
 /// Raise a flag. Returns the new raw count, which is what the endpoint reports: an
 /// operator asking "did that land" wants to see their flag, not a decayed weight that
-/// starts at 1 and immediately begins falling.
-function addFlag(didHash, now = Date.now()) {
+/// starts at 1 and immediately begins falling. `raisedBy` names the credential.
+function addFlag(didHash, now = Date.now(), raisedBy = null) {
   const list = flags.get(didHash) ?? [];
+  const names = raisersOf(didHash, list.length);
   list.push(now);
   flags.set(didHash, list);
+  setRaisers(didHash, [...names, raisedBy]);
   return list.length;
+}
+
+/// Who raised each of an agent's `count` flags, in order, with null where nobody is recorded.
+function raisersOf(didHash, count) {
+  const names = flagRaisers.get(didHash);
+  return names && names.length === count ? names : Array(count).fill(null);
+}
+
+/// Keeps the names beside an agent's flags, and no entry when none of them is known.
+function setRaisers(didHash, names) {
+  if (names.some((name) => name !== null)) flagRaisers.set(didHash, names);
+  else flagRaisers.delete(didHash);
 }
 
 /// Raw, undecayed count. For display and for the resolve endpoint's arithmetic.
@@ -209,11 +249,18 @@ function decayedFlagCount(didHash, now = Date.now(), halfLifeMs = FLAG_HALF_LIFE
 /// would not cost a single point.
 function pruneFlags(minWeight = 0.001, now = Date.now(), halfLifeMs = FLAG_HALF_LIFE_MS) {
   for (const [didHash, list] of flags.entries()) {
-    const kept = list.filter(
-      ts => Number(decayWeight(now - ts, halfLifeMs)) / Number(WEIGHT_SCALE) >= minWeight
-    );
-    if (kept.length === 0) flags.delete(didHash);
-    else if (kept.length !== list.length) flags.set(didHash, kept);
+    const names = raisersOf(didHash, list.length);
+    const kept = [];
+    for (const [i, ts] of list.entries()) {
+      if (Number(decayWeight(now - ts, halfLifeMs)) / Number(WEIGHT_SCALE) >= minWeight) kept.push(i);
+    }
+    if (kept.length === 0) {
+      flags.delete(didHash);
+      flagRaisers.delete(didHash);
+    } else if (kept.length !== list.length) {
+      flags.set(didHash, kept.map((i) => list[i]));
+      setRaisers(didHash, kept.map((i) => names[i]));
+    }
   }
 }
 
@@ -335,6 +382,7 @@ function parseState(parsed) {
   const next = {
     attestations: new Map(),
     flags: new Map(),
+    flagRaisers: new Map(),
     links: new Map(),
     attestCooldowns: new Map(),
     paymentEvents: new Map(),
@@ -372,6 +420,13 @@ function parseState(parsed) {
   }
   if (migratedFlags > 0) {
     console.log(`[oracle] migrated ${migratedFlags} legacy flag(s) to timestamps, dated ${new Date(legacyFlagTs).toISOString()}`);
+  }
+  // Kept only where it lines up with the flags it names. Anything else leaves those flags with no
+  // name, which costs only the names: `admin` can still clear them.
+  for (const [k, v] of Object.entries(isObject(parsed.flagRaisers) ? parsed.flagRaisers : {})) {
+    const list = next.flags.get(k);
+    if (list && Array.isArray(v) && v.length === list.length
+      && v.every((name) => name === null || typeof name === 'string')) next.flagRaisers.set(k, v);
   }
   for (const [k, v] of Object.entries(parsed.links || {})) next.links.set(k, v);
   for (const [k, v] of Object.entries(parsed.attestCooldowns || {})) next.attestCooldowns.set(k, v);
@@ -429,6 +484,8 @@ function applyState(next) {
   for (const [k, v] of next.attestations) attestations.set(k, v);
   flags.clear();
   for (const [k, v] of next.flags) flags.set(k, v);
+  flagRaisers.clear();
+  for (const [k, v] of next.flagRaisers) flagRaisers.set(k, v);
   links.clear();
   for (const [k, v] of next.links) links.set(k, v);
   attestCooldowns.clear();
@@ -639,6 +696,7 @@ function persist() {
         chainId: stateChainId,
         attestations: Object.fromEntries(attestations),
         flags: Object.fromEntries(flags),
+        flagRaisers: Object.fromEntries(flagRaisers),
         links: Object.fromEntries(links),
         attestCooldowns: Object.fromEntries(attestCooldowns),
         paymentEvents: Object.fromEntries(paymentEvents),
@@ -1544,6 +1602,7 @@ module.exports = {
   MAX_EVENTS_TOTAL,
   attestations,
   flags,
+  flagRaisers,
   addFlag,
   flagCount,
   decayedFlagCount,
