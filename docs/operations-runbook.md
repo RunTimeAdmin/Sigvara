@@ -17,17 +17,17 @@ key is [incident-operator-key.md](incident-operator-key.md); bringing up an oper
 | State volume | `sigvara-oracle_oracle_state` | `sigvara-checker_checker_state` |
 | Local port, for `/metrics` | `127.0.0.1:3030` | `127.0.0.1:3031` |
 
-**What runs what, as of 7 December 2026.** Each public `/health` names its own commit, and that is the
+**What runs what, as of 8 December 2026.** Each public `/health` names its own commit, and that is the
 one to trust when this table has gone stale.
 
 | Service | Host | Commit | Since (UTC) |
 |---|---|---|---|
-| Primary oracle | `archipelago-standby` | `53c4392` | 7 December, 21:10 |
-| Checker | `packrai-vps` | `53c4392` | 7 December, 21:10 |
+| Primary oracle | `archipelago-standby` | `c4c7ef6` | 8 December, 04:09 |
+| Checker | `packrai-vps` | `c4c7ef6` | 8 December, 04:09 |
 | Event index | `archipelago-standby` | `b95f0aa` | 5 November, 13:31 |
 | Watcher | a third host | `8f7b6bc` | 17 November, 19:38 |
 | Policy signer | `packrai-vps` | `93c244b` | 29 November, 02:37 |
-| ERC-8004 publisher | `archipelago-standby` | `53c4392` | 7 December, 21:11 |
+| ERC-8004 publisher | `archipelago-standby` | `c4c7ef6` | 8 December, 04:22 |
 | Slash keepers | `archipelago-standby`, `packrai-vps` | `21e3907` | 29 November, 04:02 |
 
 Open items are listed in the [launch checklist](launch-checklist.md#where-this-stands).
