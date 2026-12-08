@@ -836,18 +836,19 @@ async function readStandingAt(address, blockTag) {
 const NATIVE_TRANSFER_EMITTER = '0xfffffffffffffffffffffffffffffffffffffffe';
 const TRANSFER_TOPIC = ethers.id('Transfer(address,address,uint256)');
 
-// Who funded each wallet a reviewer's trace asks about (funder-scan.js). Retried on anything but a
-// span the node refuses for its size, which is halved instead.
+// Who funded each wallet a reviewer's trace asks about (funder-scan.js), several wallets a read. Retried
+// on anything but a span the node refuses for its size, which is halved instead.
 const funders = createFunderReader({
   floor: reviewers.FUNDING_FLOOR,
-  readIn: (address, from, to) => readWithBackoff('funder logs', async () => {
+  readIn: (addresses, from, to) => readWithBackoff('funder logs', async () => {
     const logs = await provider.getLogs({
       address: NATIVE_TRANSFER_EMITTER,
       fromBlock: from,
       toBlock: to,
-      topics: [TRANSFER_TOPIC, null, ethers.zeroPadValue(address, 32)],
+      topics: [TRANSFER_TOPIC, null, addresses.map((a) => ethers.zeroPadValue(a, 32))],
     });
     return logs.map((l) => ({
+      to: ethers.dataSlice(l.topics[2], 12).toLowerCase(),
       from: ethers.dataSlice(l.topics[1], 12).toLowerCase(),
       value: BigInt(l.data),
       blockNumber: Number(l.blockNumber),

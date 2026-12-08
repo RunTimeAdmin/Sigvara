@@ -9,7 +9,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createFunderReader, UNREAD } = require('./funder-scan');
+const { createFunderReader, UNREAD, WALLETS_PER_READ } = require('./funder-scan');
 const { stateChunks } = require('./state-serialize');
 
 const FLOOR = 10n ** 18n;
@@ -24,14 +24,14 @@ test('at 50,000 wallets read the cache stays at its bound: the least recently as
     floor: FLOOR,
     now: () => clock,
     // Every wallet was funded by FUNDER at block 5.
-    readIn: async (a, from, to) => {
-      reads.push(a);
-      return from <= 5 && to >= 5 ? [{ from: FUNDER, value: FLOOR, blockNumber: 5, logIndex: 0 }] : [];
+    readIn: async (addresses, from, to) => {
+      reads.push(addresses);
+      return from <= 5 && to >= 5 ? addresses.map((a) => ({ to: a, from: FUNDER, value: FLOOR, blockNumber: 5, logIndex: 0 })) : [];
     },
   });
   const WALLETS = 50_000;
   for (let i = 1; i <= WALLETS; i++) await r.funderOf(addr(i), 100);
-  assert.deepEqual(await r.readWanted(), { reads: WALLETS, left: 0, error: null });
+  assert.deepEqual(await r.readWanted(), { reads: WALLETS / WALLETS_PER_READ, left: 0, error: null }, 'all from block 0, so they share reads');
   assert.equal(Object.keys(r.getState().wallets).length, WALLETS, 'all asked about this week, so all in use and kept');
 
   // A week and a day on, three of them are asked about again: the ones that would go first by address.
@@ -48,7 +48,7 @@ test('at 50,000 wallets read the cache stays at its bound: the least recently as
   assert.equal(await r.funderOf(addr(4), 100), UNREAD);
   const before = reads.length;
   assert.deepEqual(await r.readWanted(), { reads: 1, left: 0, error: null });
-  assert.deepEqual(reads.slice(before), [addr(4)]);
+  assert.deepEqual(reads.slice(before), [[addr(4)]]);
   assert.deepEqual(await r.funderOf(addr(4), 100), { funder: FUNDER, block: 5 });
   assert.equal(Object.keys(r.getState().wallets).length, 10_000, 'still at its bound');
   for (const i of [1, 2, 3, 4]) assert.ok(r.getState().wallets[addr(i)], `wallet ${i} is still kept`);
