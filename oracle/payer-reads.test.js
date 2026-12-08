@@ -66,6 +66,30 @@ test('an agent whose payer the node could not read is skipped for the epoch, and
   assert.equal(proposals(), 2, 'the next epoch scored the agent');
 });
 
+test('a payer read throttled past its retries is logged and counted as a read, not as a throttled proposal', async () => {
+  // ethers ends a throttled read with "exceeded maximum retry limit", which the rate-limit predicate matches,
+  // and the agent's catch called every such error a throttled proposal, though nothing had been sent.
+  const world = new World();
+  const agent = world.addRegisteredAgent();
+  oracle = await startOracle({ world, env: ENV });
+  await waitForEpochs(1);
+
+  const payer = wallet();
+  const tx = world.addTx([{ from: payer, to: agent.agentAddress, value: 5n * USDC }]);
+  const r = await oracle.call('POST', '/attest', { didHash: agent.didHash, success: true, payment: { txHash: tx } });
+  assert.equal(r.status, 200, r.text);
+
+  world.set('standingFails', { [payer.toLowerCase()]: 'throttled' });
+  await runEpoch(2);
+  assert.equal(proposals(), 1, 'nothing was sent');
+  assert.match(oracle.logs(), /RPC throttled one of its reads; nothing sent, trying again next epoch/);
+  assert.doesNotMatch(oracle.logs(), /throttled the proposal/);
+  const text = (await oracle.call('GET', '/metrics')).text;
+  assert.match(text, /^sigvara_oracle_agents_held_by_throttled_read_total 1$/m);
+  assert.match(text, /^sigvara_oracle_propose_throttled_total 0$/m);
+  assert.match(text, /^sigvara_oracle_propose_total\{result="error"\} 0$/m);
+});
+
 // ---- how fast the standing of many payers is asked for ------------------------------------
 
 /** A scored agent paid by `n` different wallets in one transaction, each leg a payment, on a running oracle. */

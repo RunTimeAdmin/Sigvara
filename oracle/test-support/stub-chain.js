@@ -19,7 +19,9 @@
 //                guard read 2) that the node refuses for its rate limit, as ethers reports a 429 once its
 //                attempts run out (default none)
 //     standing:  { "<address>": hard score of a counterparty }
-//     standingFails: { "<address>": true } counterparties the node cannot answer for: the read is throttled
+//     standingFails: { "<address>": true } counterparties the node cannot answer for: the read is throttled;
+//                "throttled" fails it as ethers ends a throttled read whose retries ran out, which the real
+//                rate-limit predicate matches
 //     explodeHealth: when true, the /health route throws
 //     externalOwns: when set, the ERC-8004 registry reads as configured and /link finds the agent owned by
 //                its Sigvara operator (true) or not (false); left out, the registry is not configured
@@ -218,9 +220,10 @@ const finalizedByOther = new Set();
 const infoReads = new Map();
 // The same, counted for agents[didHash].refusedReads.
 const refusedCount = new Map();
-// A write the world throttles (world.finalize "throttled"). Only these read as throttled, by the real
-// predicate; a read that fails reaches the oracle as any other error, as it always has here.
-const THROTTLED = Symbol('throttled write');
+// A write the world throttles (world.finalize "throttled"), or a read (standingFails "throttled"). Only these
+// read as throttled, by the real predicate; any other read that fails reaches the oracle as any other error, as
+// it always has here.
+const THROTTLED = Symbol('throttled');
 
 const chain = {
   // What index.js hands the chain module, so a test can see its settings arrive.
@@ -286,7 +289,13 @@ const chain = {
       await new Promise((r) => setTimeout(r, world().standingReadMs));
       standingReads -= 1;
     }
-    if (world().standingFails?.[key]) {
+    const fails = world().standingFails?.[key];
+    if (fails === 'throttled') {
+      throw Object.assign(new Error('exceeded maximum retry limit'), {
+        code: 'SERVER_ERROR', shortMessage: 'exceeded maximum retry limit', [THROTTLED]: true,
+      });
+    }
+    if (fails) {
       throw Object.assign(new Error('429 too many requests'), { code: 'SERVER_ERROR' });
     }
     return world().standing[key] ?? 0;

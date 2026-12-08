@@ -108,6 +108,9 @@ const counters = {
   // limit, with a different fix, and burying it in the same number hides both.
   proposeThrottled: 0,
   finalizeThrottled: 0,
+  // Agents left for the next epoch because the provider throttled one of their reads past its retries, before
+  // anything was sent: the provider's limit too, and not a proposal.
+  agentsHeldByThrottledRead: 0,
   rateLimitHits: 0,
   httpRequests: 0,
   // Requests refused before routing because the target was not a canonical path, and
@@ -437,6 +440,11 @@ function toPrometheusText(extra = {}) {
   lines.push('# HELP sigvara_oracle_finalize_throttled_total Finalizations the RPC provider throttled');
   lines.push('# TYPE sigvara_oracle_finalize_throttled_total counter');
   lines.push(`sigvara_oracle_finalize_throttled_total ${counters.finalizeThrottled}`);
+
+  lines.push('');
+  lines.push('# HELP sigvara_oracle_agents_held_by_throttled_read_total Agents left for the next epoch because the RPC provider throttled one of their reads past its retries');
+  lines.push('# TYPE sigvara_oracle_agents_held_by_throttled_read_total counter');
+  lines.push(`sigvara_oracle_agents_held_by_throttled_read_total ${counters.agentsHeldByThrottledRead}`);
 
   lines.push('');
   lines.push('# HELP sigvara_oracle_rate_limit_hits_total Rate limit rejections');

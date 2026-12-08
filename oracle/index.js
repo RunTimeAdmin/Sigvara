@@ -1917,6 +1917,9 @@ async function runEpochInner() {
         console.error(`[oracle]   ${didHash.slice(0, 10)}… error: ${guardError.message}`);
         continue;
       }
+      // Set just before the proposal is sent. The proposal is the only write whose failure reaches the catch
+      // below (the finalizes and the fee charge catch their own), so anything thrown before it is a read's.
+      let sending = false;
       try {
         if (fresh.status === chain.STATUS_SLASHED) {
           console.log(`[oracle]   ${didHash.slice(0, 10)}… slashed since the batch read, skipping`);
@@ -2438,6 +2441,7 @@ async function runEpochInner() {
         //
         // The primary keeps the replacing entry point: overwriting its own stale proposal
         // with a fresher one is the intended behaviour, not a race.
+        sending = true;
         const txHash    = await chain.proposeScore(didHash, scores, evidenceRoot, cfg.checkerMode);
         metrics.inc('proposeSuccesses');
 
@@ -2460,6 +2464,13 @@ async function runEpochInner() {
         // ethers wraps it in. The epoch will try again; nothing is resent now, because a
         // write that may already be in the mempool must not be repeated.
         if (failure === 'throttled') {
+          // A read refused past its retries matches the same test (ethers ends it with "exceeded maximum retry
+          // limit"), and nothing was sent for it, so it is not counted as a throttled proposal.
+          if (!sending) {
+            console.warn(`[oracle]   ${didHash.slice(0, 10)}… RPC throttled one of its reads; nothing sent, trying again next epoch`);
+            metrics.inc('agentsHeldByThrottledRead');
+            continue;
+          }
           console.warn(
             `[oracle]   ${didHash.slice(0, 10)}… RPC throttled the proposal; retrying next epoch`,
           );
