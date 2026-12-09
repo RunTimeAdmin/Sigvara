@@ -83,10 +83,9 @@ async function pulled(provider) {
     didHashOf: (address) => (address.toLowerCase() === AGENT_14.toLowerCase() ? DID : null),
     operatorOf: () => AGENT_14,
   });
-  const block = await provider.getBlock(SETTLEMENT_BLOCK);
-  const event = plan.credits.map((c) => ({
-    txHash: c.txHash, payer: c.payer, amount: c.amount, ts: block.timestamp * 1000, success: c.success,
-  }))[0];
+  const [credit] = plan.credits;
+  const { timestamp } = await provider.getBlock(credit.blockNumber);
+  const event = { txHash: credit.txHash, payer: credit.payer, amount: credit.amount, ts: timestamp * 1000, success: credit.success };
   return { ...plan, event };
 }
 
