@@ -412,7 +412,8 @@ point behind.
 | reviewed | 3 | 34, 36 and 50 | 8, 9 and 14 | 51, 55 and 181 |
 | ring2, from day 3 | 3 | 50 each | 6 each | 116, 151 and 126 |
 
-The reviewed agents' customers and payments include the six reviewers and their payments.
+The reviewed agents' customers and payments include the six reviewers and their payments. Their
+scores are from their last proposal, on 6 December, before the reviews counted (below).
 
 **What it shows.**
 
@@ -450,9 +451,23 @@ The factor figures below are the primary's `/score` breakdown, read at about 14:
   proposals landed at 48 or 49 minutes past the hour, as the day before's had. Two hours that day had no
   proposal, as 15 of the following week's 168 did. The burst agents ended at 31 to 47 and carry 62 of
   the 82 negatives.
-- **Reviews:** REVIEWS-RESULT
+- **The five reviewers that share a funder counted as one, and the sixth not at all.** A reviewed
+  agent is held from proposals until its reviewers' funding has been read. These five were first
+  funded by this batch's treasury, and the oracle traces funding two wallets back, so the treasury's
+  own first funder had to be read too. Each wallet is read from Arc's first block at the pace its
+  public RPC allows: the checker finished at 15:15 UTC on 9 December, and the primary in its 19:09 UTC
+  epoch. From 15:16 the checker logged each reviewed agent's external factor as
+  `4/25 from 5 reviewer(s) in 1 cluster(s); not counted: self-funded 1`. Five reviewers from one
+  funder count as one, and the factor reaches its 25 only with five independent ones
+  (`FULL_WEIGHT_CLUSTERS` in `oracle/reviewers.js`), so their ratings of 90 are worth 4 points. The
+  sixth was funded by the agents' own operator. A checker fills an empty slot once the primary is
+  `CHECKER_GRACE_MINUTES` late, two hours on testnet, so at 18:10 UTC the checker proposed the three
+  itself, at 39, 42 and 54: the 4 points, plus a fee point for two of them and an age point for one,
+  gained since their last proposal on 6 December. Nothing recomputes a checker's proposal, but the
+  primary's `/score` gives the same three scores. They become final once the six-hour challenge
+  window closes, after 00:10 UTC on 10 December.
 - **Ring 2's money bought six customers' worth, as the first ring's did.** Its three agents ended at
-  50 each, a point below the best honest agent in the batch (51) and level with the next (50). Each had
+  50 each, a point below the best honest agent in the batch without reviews (51). Each had
   a fee factor of 20, the maximum, on 2,809 to 3,782 SVR, and the per-payer cap counted its outcomes as
   six customers': a success factor of 12, the same as the dual, handover and burst agents with 7 or 8
   customers (the dual agent with 11 reached 13). Funding its customers one

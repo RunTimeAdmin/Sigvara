@@ -56,7 +56,7 @@ const KINDS_2 = [
   { key: "handover", pill: "mediocre", label: "Handover", expect: "Changes operator on day 9. After that the new operator's payments should not count, nor the former's on Base. On Arc the former pays as a customer, and that counts." },
   { key: "bonding", pill: "mediocre", label: "Leaves and returns", expect: "Withdraws its whole bond on day 6 and bonds again on day 9." },
   { key: "burst", pill: "steady", label: "Burst", expect: "Eight agents registering on one day, delivering about 85% of jobs." },
-  { key: "reviewed", pill: "steady", label: "Reviewed", expect: "Linked to ERC-8004 and rated on day 22. The five reviewers that share a funder should count as one, and the sixth not at all." },
+  { key: "reviewed", pill: "steady", label: "Reviewed", expect: "Linked to ERC-8004 and rated on days 22 and 25. The five reviewers that share a funder counted as one, worth 4 of 25 points, and the sixth not at all." },
   { key: "ring2", pill: "ring", label: "Ring 2", expect: "Paid mostly by wallets funded through its operator's hub, at ordinary prices. Per-payer caps should limit what that buys, as with the first ring." },
 ];
 const KINDS = BATCH === 2 ? KINDS_2 : KINDS_1;
