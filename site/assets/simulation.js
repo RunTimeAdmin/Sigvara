@@ -51,7 +51,7 @@ const KINDS_1 = [
 ];
 // The second batch's groups. `pill` borrows a first-batch colour.
 const KINDS_2 = [
-  { key: "base", pill: "steady", label: "Paid on Base", expect: "Paid only in USDC on Base Sepolia, settled the way x402 settles. Their scores should climb like any steady agent's." },
+  { key: "base", pill: "steady", label: "Paid on Base", expect: "Paid only in USDC on Base Sepolia, settled the way x402 settles. Their payments counted, but at 1 to 10 cents a job they earned no fee points and ended at 26 to 28." },
   { key: "dual", pill: "steady", label: "Paid on both", expect: "Paid in SVR on Arc and in USDC on Base Sepolia. Payments on both chains should count." },
   { key: "handover", pill: "mediocre", label: "Handover", expect: "Changes operator on day 9. After that the new operator's payments should not count, nor the former's on Base. On Arc the former pays as a customer, and that counts." },
   { key: "bonding", pill: "mediocre", label: "Leaves and returns", expect: "Withdraws its whole bond on day 6 and bonds again on day 9." },

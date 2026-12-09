@@ -30,8 +30,7 @@ As of 7 December 2026. The SVR token is on Arc mainnet; the registries and the o
 
 **Open, and not blocking mainnet.**
 - Design partners, the first users from outside the team.
-- Recording the second simulation batch, which stops by itself on 9 December 2026.
-- Moving Arc testnet to USDC once that batch has ended ([ADR 0015](adr/0015-agent-stake-in-usdc.md), section 7, step 4), with both operators
+- Moving Arc testnet to USDC now that the second simulation batch has ended ([ADR 0015](adr/0015-agent-stake-in-usdc.md), section 7, step 4), with both operators
   first on the oracle change in [#391](https://github.com/RunTimeAdmin/Sigvara/pull/391).
 - Payer negatives on mainnet. [ADR 0011](adr/0011-who-rules-negative-outcomes.md) is built and has run on Arc testnet
   since 11 November 2026: the first negatives were taken on 14 November and count from 21 November unless refunded.
