@@ -1,7 +1,7 @@
 # Testnet simulation
 
 **Status:** the first batch ran from 2 to 30 November 2026 and stopped by itself; [its results](#results-of-the-first-batch)
-are below. A [second batch](#batch-2) started beside it on 11 November and stops by itself on 9 December.
+are below. A [second batch](#batch-2) started beside it on 11 November and ran until 9 December; [its results](#results-of-the-second-batch) are below too.
 [sigvara.xyz/simulation](https://sigvara.xyz/simulation) shows each, and [what changed during the run](#what-changed-during-the-run) is recorded below.
 
 When this was built, Sigvara on Arc testnet had three registered agents, two of them its own, and two oracle operators,
@@ -204,8 +204,8 @@ The factor figures below are the primary's `/score` breakdown, read at about 19:
 - **Delivery does not show while customers sign only delivered jobs.** The two mediocre agents, which
   delivered about 70% of their jobs, scored 51, as high as any steady agent: every outcome they got
   said delivered, so their success factor read 13, as high as any steady agent's. Recorded failures,
-  which the [second batch](#batch-2) sends, are meant to tell them apart; its results will say
-  whether they do.
+  which the [second batch](#batch-2) sends, are meant to tell them apart, and in
+  [its results](#results-of-the-second-batch) they do, by about a point.
 - **Fewer jobs do show.** The failing agents had 11 and 16 customers over the run but were paid only
   65 and 97 times, against 166 to 390 for the other agents that started on day 0. One was last paid
   on 20 November, and its age factor, which follows paid activity, fell to 11. They ended at 32 and
@@ -262,7 +262,8 @@ A Base payment is an x402 exact-scheme payment: the customer signs an EIP-3009
 it and pays the gas, so nothing in the batch needs Base Sepolia ETH. The treasury's grants to Base
 customers go the same way. The transfer is the customer's own, so the oracle reads the customer as
 the payer. There is no HTTP 402 exchange, so this is not the Wallet MCP payment the
-[roadmap](roadmap.md) still names. Its outcome is posted 20 minutes later, once Base has finalized it.
+[roadmap](roadmap.md) still names. Its outcome is posted 20 minutes later, and again every 5 minutes
+until the operator counts the payment's block as final.
 
 About 30% of signed outcomes go through CounterAudit (`POST /v1/audit/ingest`, connector
 `sigvara-payment-outcome-v1`), which seals each one and forwards it to the operators it is set up for,
@@ -334,7 +335,7 @@ counting from 21 November, at 04:04, 05:05 and 06:00 UTC.
   count and name their refund in `refundTx`; the rest count as failed jobs on both operators alike,
   and the checker finds no divergence. The first ones end their hold on day 10.
 
-The results are recorded here when it ends.
+What happened is recorded in [the results of the second batch](#results-of-the-second-batch).
 
 ### What it changes for the first batch
 
@@ -365,6 +366,164 @@ SIM_COUNTERAUDIT_KEY_FILE=/keys/counteraudit-key node src/batch2/run.mjs loop
   which way each one went.
 - It acts only on its own cast and the six reviewers, and they pay and review only the reviewed
   agents.
+
+## Results of the second batch
+
+The second batch ran all 672 hours of its plan, which counts from 03:00 UTC on 11 November (its first
+tick came at 03:22), to 03:00 UTC on 9 December 2026. Everything below was read at about 14:10 UTC on
+9 December, from the chain and from both operators, unless it says otherwise. Days count from 0, as in
+its plan.
+
+**Activity.** All 22 agents registered and bonded on their planned days, each bond within 14 seconds
+of its registration. The batch sent 1,869 of its 1,897 planned payments, between 49 and 91 a day: all
+1,554 on Arc, 37,984 SVR in all, and 315 of 343 on Base Sepolia, 16.66 USDC. The other 28 were Base
+payments due in hours when x402.org's public facilitator refused every attempt, mostly with errors
+saying its own account could not pay for gas: 5 on 20 November (days 8 and 9) and 23 from 1 to 5
+December (days 20 to 24). The batch tries a payment only within its hour, so those were dropped, not
+delayed. It carried out every other action in its plan. It crashed once, at 17:04 UTC on 18 November
+on an unhandled receipt error, and Docker restarted it at once.
+
+Payers signed 1,637 outcomes, 1,554 delivered and 83 not delivered, and posted them to the primary,
+468 of them through CounterAudit, which sealed every one (201) before forwarding it. Base outcomes
+often came before the primary counted the payment's block as final and were answered on a later try:
+52 of the 78 that CounterAudit forwarded were early, and 134 of the 200 posted straight to the primary
+needed more than one try. The primary refused 52 as `self_payment`, all from the handover test, and 21
+Base outcomes as `outcome_window` (below), 5 of those through CounterAudit. It took the other 1,564,
+and the checker imported them from it.
+
+**What the operators hold.** Both list the same 1,830 payments for the batch's 22 agents, with the
+same evidence root for each. That is the 1,869 payments and the reviewers' 18 (below), less 57 of the
+handover agent's that the self-payment rules leave out. On both, 1,478 read delivered, 82 carry a
+payer-reported negative and 270 count without an outcome. The checker recorded no divergence during
+the batch: its record of them keeps 30 days and is empty, and in its 24 epochs after its last restart,
+at 15:09 UTC on 8 December, it made 510 comparisons and agreed every time. Every agent is Active and
+holds its 1,000 SVR bond.
+
+**Scores.** Every spendable score had caught up with its earned score except two burst agents', each a
+point behind.
+
+| Group | Agents | Score | Customers | Payments |
+|---|---|---|---|---|
+| base | 3 | 26, 27 and 28 | 2, 2 and 3 | 23, 20 and 40, all on Base |
+| dual | 3 | 37, 45 and 51 | 8, 7 and 11 | 123, 111 and 195, of them 76, 23 and 60 on Base |
+| handover | 1 | 42 | 7 | 95, 34 of them on Base |
+| bonding | 1 | 37 | 3 | 48 |
+| burst, from day 2 | 8 | 31 to 47 | 2 to 7 each | 31 to 101 each |
+| reviewed | 3 | 34, 36 and 50 | 8, 9 and 14 | 51, 55 and 181 |
+| ring2, from day 3 | 3 | 50 each | 6 each | 116, 151 and 126 |
+
+The reviewed agents' customers and payments include the six reviewers and their payments. Their
+scores are from their last proposal, on 6 December, before the reviews counted (below).
+
+**What it shows.**
+
+The factor figures below are the primary's `/score` breakdown, read at about 14:10 UTC.
+
+- **Base payments count, but a few cents earn no fee points.** Every Base payment sent to a base or
+  dual agent, 242 in all, is in its agent's evidence on both operators with `chainId` 84532. The base
+  agents still ended at 26 to 28 and did not climb like steady agents, as this page expected. Their fee
+  factor reads 0: each received 0.93 to 1.90 USDC over the batch, and both operators give a fee point
+  on Base for 100 USDC (`PAYMENT_CHAIN_84532_FEE_UNIT`, which `/health` shows). With 2 or 3 customers
+  each, their success factors read 8 to 10. The dual agents' fee factors, 7, 15 and 20, come from their
+  SVR on Arc. At 1 to 10 cents a job, the batch tests how Base payments are counted, not what they are
+  worth.
+- **An outcome dated before its payment's block is refused.** Each of the 21 refused Base outcomes
+  carried a `signedAt` a second earlier than the timestamp of the block that holds its payment, and an
+  operator refuses an outcome dated before its payment settled (`timingProblem` in
+  `oracle/payer-outcome.js`). The batch signs once the facilitator returns the transaction, and the
+  SDK's `signPaymentOutcome` takes `signedAt` from the signer's clock unless given one. Twenty of those payments count without an
+  outcome; the other is one of the new operator's Base payments from before the handover, which no
+  longer count. A payer that signs the moment a Base payment returns can meet the same refusal. Passing
+  a `signedAt` no earlier than the block's timestamp avoids it.
+- **The handover was judged as documented.** On Arc the new operator's 5 payments from days 4 to 8
+  still count, and so do the former operator's 18 from day 10 on, now a customer's. Both operators
+  refused the new operator's 18 from day 10 on as `self_payment`. On Base they refused both operators'
+  payments from day 10 on, 17 each, and the new operator's 5 from days 4 to 8 stopped counting at the
+  handover. The handover agent ended at 42.
+- **The bonding agent was left out while it had no bond.** It withdrew its bond at 03:04 UTC on 17
+  November (day 6) and bonded again at 03:02 UTC on 20 November (day 9). No proposal for it reached the
+  chain in between: its last came at 01:21 UTC on 17 November and its next at 03:20 UTC on 20 November,
+  18 minutes after it returned. On 19 November the primary's log reported, each epoch, one agent with
+  no bond that it did not read. It ended at 37, Active with its bond back.
+- **Eight registrations in two minutes did not hold up an epoch.** The burst agents registered and
+  bonded between 03:02 and 03:04 UTC on 13 November (day 2). The primary proposed all eight in its next
+  epoch, between 03:49:18 and 03:49:32 UTC, beside five other agents, and the rest of that day's
+  proposals landed at 48 or 49 minutes past the hour, as the day before's had. Two hours that day had no
+  proposal, as 15 of the following week's 168 did. The burst agents ended at 31 to 47 and carry 62 of
+  the 82 negatives.
+- **The five reviewers that share a funder counted as one, and the sixth not at all.** A reviewed
+  agent is held from proposals until its reviewers' funding has been read. These five were first
+  funded by this batch's treasury, and the oracle traces funding two wallets back, so the treasury's
+  own first funder had to be read too. Each wallet is read from Arc's first block at the pace its
+  public RPC allows: the checker finished at 15:15 UTC on 9 December, and the primary in its 19:09 UTC
+  epoch. From 15:16 the checker logged each reviewed agent's external factor as
+  `4/25 from 5 reviewer(s) in 1 cluster(s); not counted: self-funded 1`. Five reviewers from one
+  funder count as one, and the factor reaches its 25 only with five independent ones
+  (`FULL_WEIGHT_CLUSTERS` in `oracle/reviewers.js`), so their ratings of 90 are worth 4 points. The
+  sixth was funded by the agents' own operator. A checker fills an empty slot once the primary is
+  `CHECKER_GRACE_MINUTES` late, two hours on testnet, so at 18:10 UTC the checker proposed the three
+  itself, at 39, 42 and 54: the 4 points, plus a fee point for two of them and an age point for one,
+  gained since their last proposal on 6 December. Nothing recomputes a checker's proposal, but the
+  primary's `/score` gives the same three scores. They become final once the six-hour challenge
+  window closes, after 00:10 UTC on 10 December.
+- **Ring 2's money bought six customers' worth, as the first ring's did.** Its three agents ended at
+  50 each, a point below the best honest agent in the batch without reviews (51). Each had
+  a fee factor of 20, the maximum, on 2,809 to 3,782 SVR, and the per-payer cap counted its outcomes as
+  six customers': a success factor of 12, the same as the dual, handover and burst agents with 7 or 8
+  customers (the dual agent with 11 reached 13). Funding its customers one
+  wallet further back made no difference, since the oracle does not trace who funded a customer. The
+  per-payer cap is what limits a ring, and its score alone does not set it apart.
+- **Negatives were taken alike, and counted after a 7-day hold unless a refund cured them first.**
+  Both operators took 82 of the
+  83 and serve them identically, each with a `payerNegative` field and `success: null` through its
+  hold. At the read:
+
+  | Answer | Taken | Count as failed jobs | Cured by a refund | Still in the hold |
+  |---|---|---|---|---|
+  | none | 36 | 20 | 3 | 13 |
+  | full | 21 | 0 | 20 | 1 |
+  | partial | 8 | 2 | 1 | 5 |
+  | other | 7 | 4 | 1 | 2 |
+  | late | 10 | 8 | 2 | 0 |
+  | All | 82 | 34 | 27 | 21 |
+
+  Every `full` one whose refund was sent is cured and names a refund in `refundTx`. The seven other
+  cures were refunds the same agent sent the same payer for another payment, at least as large and
+  inside the hold. [ADR 0011](adr/0011-who-rules-negative-outcomes.md) says a refund is not used up, so
+  one transfer cures every negative of that payer it covers; four transfers here cured two each. The
+  `full` one still held is for a payment made at about 21:00 UTC on 8 December. Its refund fell due
+  after the batch ended, so it counts from 22:04 UTC on 15 December. The 83rd negative, also `full`,
+  was one of the 21 Base outcomes refused as dated too early, so no refund was sent. The last hold
+  ends on 16 December.
+- **Recorded failures cost about a point.** At the same number of customers, agents whose negatives
+  counted as failed jobs read a success factor a point below those with none: 8 against 9 with two
+  customers, 9 against 10 with three and 10 against 11 with four. With seven customers, agents with
+  none, one and four failures all read 12. So failures that payers report do tell an agent that
+  delivers less apart, which the first batch could not, but by little.
+- **The two operators agreed for all 28 days**, down to the evidence root of every agent and every
+  negative.
+
+These are simulated agents paying each other in test tokens. They show the mechanics working, and
+nothing about demand.
+
+### What changed during the second batch
+
+| Date (UTC) | Day | What changed | What it does to the numbers |
+|---|---|---|---|
+| 11 November | 0 | Both operators take failures that payers report (`PAYER_OUTCOMES=both`), and at 18:49 UTC the batch's program moved to `dff7293` ([#288](https://github.com/RunTimeAdmin/Sigvara/pull/288)), which sends them | The negatives from day 3. Every other action plans as before |
+| 15 and 16 November | 4 | Reputation upgraded to `a101f07` ([#322](https://github.com/RunTimeAdmin/Sigvara/pull/322)) at 22:42 UTC on the 15th, then Identity and Reputation to `949cc17` ([#328](https://github.com/RunTimeAdmin/Sigvara/pull/328)) at 00:04 UTC on the 16th | None: each was rehearsed first on a copy of the live chain, where every agent read the same before and after |
+| 16 November | 5 | Evidence starts at an agent's first bond ([ADR 0013](adr/0013-evidence-starts-at-the-first-bond.md)) | None: every agent bonded within 14 seconds of registering, before its first payment, and the bonding agent's return is not a first bond |
+| 20 November, about 00:15 to 09:50 | 8 and 9 | x402.org's public facilitator refused every Base settlement | 5 Base payments dropped |
+| 24 November, 04:08 | 13 | Staking upgraded to `4e8c56b` and a new Reader deployed ([#364](https://github.com/RunTimeAdmin/Sigvara/pull/364)) | None: rehearsed the same way, with the same result |
+| 29 November, 02:29 | 17 | `SigvaraValidator` deployed ([#371](https://github.com/RunTimeAdmin/Sigvara/pull/371)), which answers ERC-8004 validation requests with the Sigvara score ([ADR 0014](adr/0014-answer-erc8004-validation-requests.md)) | None: it reads scores and changes none |
+| 1 to 5 December | 20 to 24 | The facilitator refused many Base settlements | 23 Base payments dropped |
+| 6 December, 20:00 | 25 | The batch's program moved to `52419e4` ([#399](https://github.com/RunTimeAdmin/Sigvara/pull/399)), which funds the five treasury-funded reviewers | They were funded, paid and rated within three minutes |
+| 7 December | 26 | Identity and Reputation upgraded to `8f5e34a` ([#400](https://github.com/RunTimeAdmin/Sigvara/pull/400)) at 16:15 UTC; both operators moved to `53c4392` at 21:10 UTC | None in how scores are computed: the upgrade gives the same results for less gas, and the operators now read an agent's stake at the block asked about ([#391](https://github.com/RunTimeAdmin/Sigvara/pull/391)) |
+| 8 December | 26 and 27 | Both operators moved to `dd73caf` ([#409](https://github.com/RunTimeAdmin/Sigvara/pull/409)) at 01:09 UTC, `c4c7ef6` ([#410](https://github.com/RunTimeAdmin/Sigvara/pull/410)) at 04:09 UTC and `be65ee3` ([#412](https://github.com/RunTimeAdmin/Sigvara/pull/412)) at 15:09 UTC | #409 reads reviewers' funding at the pace Arc's public RPC allows, several wallets a read, so the five reviewers' funding started to be read. The other two change no score |
+
+The operators were also redeployed several times between 14 and 29 November, for reliability,
+performance and security fixes and the first-bond rule above. The [runbook](operations-runbook.md)
+says what each service runs now.
 
 ## Running it
 
