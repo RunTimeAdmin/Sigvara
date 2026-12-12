@@ -54,7 +54,7 @@ The gate is the easy half. An agent that *clears* it needs a history, and that i
 part worth understanding before you set a threshold.
 
 1. **Register and bond.** [sigvara.xyz/testnet](https://sigvara.xyz/testnet) walks it:
-   faucet gas, faucet SVR, register, deposit the minimum stake. Below the minimum an agent
+   testnet USDC from Circle's faucet (gas and the stake), register, deposit the minimum stake. Below the minimum an agent
    is `PendingBond` and is not scored at all, so the gate refuses it on standing rather
    than on score.
 

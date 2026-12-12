@@ -177,8 +177,8 @@ USDC's 6 decimals ([ADR 0015](adr/0015-agent-stake-in-usdc.md),
 launch. SVR's use in the protocol is what the treasury pays in it: staking rewards, once
 the programme above can run, operator incentives and the slashing committee's costs.
 
-Arc testnet keeps using the faucet `SVRToken` for mechanics testing until it moves to
-testnet USDC; testnet tokens have no value and never will.
+Arc testnet used the faucet `SVRToken` for its stakes and bonds until they moved to
+testnet USDC on 12 December 2026; testnet tokens have no value and never will.
 
 ## Mainnet parameters
 
@@ -201,7 +201,7 @@ it, so the deterrent is the full number rather than a fraction. The agent stake 
 gate on who is worth scoring, and gating onboarding is a much smaller job than deterring
 an oracle, which is why it is a much smaller sum. On Arc testnet both were
 1,000 until the bond was raised to 25,000 on 20 September 2026, and the match was
-coincidence rather than design.
+coincidence rather than design. Since 12 December 2026 they are 5 and 50 USDC.
 
 Neither figure is the protocol's defence against a hostile operator set. `admit()` takes
 the admin role, so nobody buys their way in: an operator joins only when the admin

@@ -20,9 +20,9 @@ const settle = (p) => p.then((value) => ({ status: "fulfilled", value }), (reaso
 async function load() {
   setCard("slashCard", X.READING_HISTORY);
   setCard("bondSlashCard", X.READING_HISTORY);
-  const [staking] = await Promise.all([settle(X.contractLogs(X.STAKING, STAKING_EVENTS)), X.loadSimulation()]);
+  const [staking] = await Promise.all([settle(X.contractLogs([X.OLD_STAKING, X.STAKING], STAKING_EVENTS)), X.loadSimulation()]);
   try { await renderSlashes(staking); } catch (e) { setCard("slashCard", X.failed("the slashes", e)); }
-  const bond = await settle(X.contractLogs(X.ORACLE_BOND, X.BOND_EVENTS));
+  const bond = await settle(X.contractLogs([X.OLD_ORACLE_BOND, X.ORACLE_BOND], X.BOND_EVENTS));
   try { renderBondSlashes(bond); } catch (e) { setCard("bondSlashCard", X.failed("the bond slashes", e)); }
 }
 
@@ -35,13 +35,15 @@ function buildProceedings(logs) {
     const did = l.topics[1];
     if (!X.isHash(did)) continue;
     const w = words(l);
+    // A proceeding belongs to the staking contract that filed it, so its amounts are in that contract's token.
+    const key = `${l.contract}:${did}`;
     if (l.name === "SlashInitiated") {
-      const p = { didHash: did, reporter: X.topicAddr(l.topics[2]), victim: X.topicAddr(l.topics[3]), at: Number(w[0] ?? 0n) || l.time, tx: l.tx, disputed: null, end: null };
+      const p = { didHash: did, contract: l.contract, reporter: X.topicAddr(l.topics[2]), victim: X.topicAddr(l.topics[3]), at: Number(w[0] ?? 0n) || l.time, tx: l.tx, disputed: null, end: null };
       all.push(p);
-      last.set(did, p);
+      last.set(key, p);
       continue;
     }
-    const p = last.get(did);
+    const p = last.get(key);
     if (!p) continue;
     if (l.name === "SlashDisputed") p.disputed = { by: X.topicAddr(l.topics[2]), time: l.time, tx: l.tx };
     else if (l.name === "SlashExecuted") p.end = { kind: "executed", burned: w[0], toVictim: w[1], toReporter: l.legacy ? w[2] : 0n, legacy: l.legacy, time: l.time, tx: l.tx };
@@ -104,8 +106,8 @@ async function renderSlashes(staking) {
       outcome = p.disputed ? `<span class="pill-warn">disputed</span> by the operator on ${X.esc(X.fmtWhen(p.disputed.time))}; the bond is frozen until the admin rules.` : '<span class="pill-warn">open</span>: inside or past its challenge window, not yet executed.';
       cls = "open";
     } else if (p.end.kind === "executed") {
-      outcome = `<span class="pill-err">executed</span> on ${X.esc(X.fmtWhen(p.end.time))}: ${X.esc(X.fmtSvr(p.end.burned))} burned, ${X.esc(X.fmtSvr(p.end.toVictim))} to the victim`
-        + (p.end.legacy ? `, ${X.esc(X.fmtSvr(p.end.toReporter))} to the member who filed it.` : ", nothing to the committee.") + ` ${X.txLink(p.end.tx)}`;
+      outcome = `<span class="pill-err">executed</span> on ${X.esc(X.fmtWhen(p.end.time))}: ${X.esc(X.fmtHeld(p.contract, p.end.burned))} burned, ${X.esc(X.fmtHeld(p.contract, p.end.toVictim))} to the victim`
+        + (p.end.legacy ? `, ${X.esc(X.fmtHeld(p.contract, p.end.toReporter))} to the member who filed it.` : ", nothing to the committee.") + ` ${X.txLink(p.end.tx)}`;
       cls = "done";
     } else {
       outcome = `<span class="pill-ok">${p.end.vetoed ? "vetoed" : "dropped"}</span> on ${X.esc(X.fmtWhen(p.end.time))} by ${X.whoIs(p.end.by)}. ${X.txLink(p.end.tx)}`;
@@ -113,7 +115,7 @@ async function renderSlashes(staking) {
     }
     const known = X.isAddr(addr) && !/^0x0{40}$/.test(addr);
     drawn.unshift({
-      index: list.indexOf(p), agent: X.short(known ? addr : p.didHash), sim: X.simAgent(addr) || null, at: p.at,
+      index: list.indexOf(p), contract: p.contract, agent: X.short(known ? addr : p.didHash), sim: X.simAgent(addr) || null, at: p.at,
       evidence: ev?.text ?? null, disputed: Boolean(p.disputed), state: !p.end ? "open" : p.end.kind, vetoed: Boolean(p.end?.vetoed), endTime: p.end?.time,
       burned: p.end?.burned ?? 0n, toVictim: p.end?.toVictim ?? 0n, toReporter: p.end?.toReporter ?? 0n,
       taken: (p.end?.burned ?? 0n) + (p.end?.toVictim ?? 0n) + (p.end?.toReporter ?? 0n),
@@ -145,7 +147,7 @@ function renderBondSlashes(bond) {
   if (!slashes.length) return setCard("bondSlashCard", "<p>No operator bond has been slashed.</p>" + notes);
   setCard("bondSlashCard", `<ul class="pay-list ex-history">${slashes.map((l) => {
     const w = words(l);
-    return `<li><span>${X.esc(X.fmtWhen(l.time))}</span><span>${X.whoIs(X.topicAddr(l.topics[1]))}</span><span>${X.esc(X.fmtSvr(w[0]))} taken, ${X.esc(X.fmtSvr(w[1]))} left${w[2] ? ", demoted" : ""}. No evidence is recorded.</span><span>${X.txLink(l.tx)}</span></li>`;
+    return `<li><span>${X.esc(X.fmtWhen(l.time))}</span><span>${X.whoIs(X.topicAddr(l.topics[1]))}</span><span>${X.esc(X.fmtHeld(l.contract, w[0]))} taken, ${X.esc(X.fmtHeld(l.contract, w[1]))} left${w[2] ? ", demoted" : ""}. No evidence is recorded.</span><span>${X.txLink(l.tx)}</span></li>`;
   }).join("")}</ul>` + notes);
 }
 

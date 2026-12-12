@@ -61,8 +61,13 @@ contract SlashDrillForkTest is Test {
     uint256 stakeBefore;
     uint256 challengePeriod;
 
+    /// The last block before the stake moved to USDC (operations runbook section 10). The
+    /// move revoked the committee role on this SVR staking contract and pointed the identity
+    /// registry's stake view at the USDC contract, so later blocks lack the wiring rehearsed here.
+    uint256 constant FORK_BLOCK = 76_939_445;
+
     function setUp() public {
-        vm.createSelectFork(vm.rpcUrl("arc_testnet"));
+        vm.createSelectFork(vm.rpcUrl("arc_testnet"), FORK_BLOCK);
 
         // No role is granted here. COMMITTEE already holds it on the live chain, so the
         // tests below prank the real signer and this assertion is the rehearsal's first

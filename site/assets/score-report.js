@@ -197,7 +197,7 @@
     const [registrations, reputation, staking, payer] = await Promise.all([
       X.contractLogs(X.IDENTITY, ["AgentRegistered"]),
       X.contractLogs(X.REPUTATION, ["ReputationUpdated", "ReputationZeroed"]),
-      X.contractLogs(X.STAKING, Object.keys(CHAIN_KINDS)),
+      X.contractLogs([X.OLD_STAKING, X.STAKING], Object.keys(CHAIN_KINDS)),
       readOutcomes().catch((e) => ({ error: String(e?.message ?? e) })),
       X.loadSimulation(),
     ]);

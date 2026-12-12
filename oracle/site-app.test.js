@@ -13,7 +13,7 @@ const Did = require('../site/assets/did.js');
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'site', 'assets', 'app.js'), 'utf8');
 const ARC = '0x4cef52';
-const STAKING = '0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B';
+const STAKING = '0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3';
 const OPERATOR = '0x00000000000000000000000000000000000000c1';
 const [A, B, C] = ['0x00000000000000000000000000000000000000a1', '0x00000000000000000000000000000000000000b2', '0x00000000000000000000000000000000000000c3'];
 const didOf = (addr) => Did.computeDidHash(addr, 5042002).toLowerCase();

@@ -227,7 +227,7 @@
         <h3>When the utility starts</h3>
         <p>The Sigvara registries deploy to Arc mainnet after an external audit, and none of them holds SVR. <code>SigvaraStaking</code> and <code>SigvaraOracleBond</code> are initialized with USDC, with <code>minimumStake</code> and <code>bondAmount</code> in USDC's 6 decimals (<a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/adr/0015-agent-stake-in-usdc.md" target="_blank" rel="noopener">ADR 0015</a>, <a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/adr/0016-operator-bond-in-usdc.md" target="_blank" rel="noopener">ADR 0016</a>), and <code>SigvaraEpochFees</code> is not deployed at launch. SVR's use in the protocol is what the treasury pays in it: staking rewards, once the programme above can run, operator incentives and the slashing committee's costs.</p>
 
-        <p>Arc testnet keeps using the faucet <code>SVRToken</code> for mechanics testing until it moves to testnet USDC. That token carries the SVR name and symbol, anyone can mint it from an open faucet, it is worth nothing, and it is <b>not</b> this token.</p>
+        <p>Arc testnet used the faucet <code>SVRToken</code> for its stakes and bonds until they moved to testnet USDC on 12 December 2026. That token carries the SVR name and symbol, anyone can mint it from an open faucet, it is worth nothing, and it is <b>not</b> this token.</p>
 
         <h3>Mainnet parameters</h3>
         <div class="table-scroll">
@@ -240,7 +240,7 @@
         </table>
         </div>
 
-        <p>The operator bond is what a corrupt oracle loses. <code>slash()</code> can take up to the whole of it, so the deterrent is the full number rather than a fraction. The agent stake is a gate on who is worth scoring, which is a much smaller job than deterring an oracle, so it is a much smaller sum. On Arc testnet both were 1,000 until the bond was raised to 25,000 on 20 September 2026, and the match was coincidence rather than design.</p>
+        <p>The operator bond is what a corrupt oracle loses. <code>slash()</code> can take up to the whole of it, so the deterrent is the full number rather than a fraction. The agent stake is a gate on who is worth scoring, which is a much smaller job than deterring an oracle, so it is a much smaller sum. On Arc testnet both were 1,000 until the bond was raised to 25,000 on 20 September 2026, and the match was coincidence rather than design. Since 12 December 2026 they are 5 and 50 USDC.</p>
 
         <p>Neither figure is the protocol's defence against a hostile operator set. <code>admit()</code> takes the admin role, so nobody buys their way in: an operator joins only when the admin admits it. There is no on-chain vote. On Arc testnet the admin is one key, and the handover plan moves it to a Safe. What the bond buys is something the slashing committee can take, and capital committed across the seven-day unbonding window.</p>
 

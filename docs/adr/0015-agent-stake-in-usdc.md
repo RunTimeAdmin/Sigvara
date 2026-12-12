@@ -6,7 +6,7 @@
 and the rule that holds treasury USDC. Step 1 of section 7 lands with it in the repository, and in the wiki
 after the merge. Decisions 6 to 8 and section 5 are amended by [ADR 0016](0016-operator-bond-in-usdc.md), which
 moved the operator bond to USDC too. It changes no contract. Code
-references are to main at `ee81e9d`.
+references are to main at `ee81e9d`. Step 4 of section 7 was done on Arc testnet on 12 December 2026.
 
 ## 1. Context
 

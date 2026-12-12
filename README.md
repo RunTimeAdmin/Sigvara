@@ -7,29 +7,29 @@ import { Contract, JsonRpcProvider } from "ethers";
 
 const abi = ["function isTrusted(address,uint8,uint256) view returns (bool)"];
 const provider = new JsonRpcProvider("https://rpc.testnet.arc.io");
-const reader = new Contract("0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17", abi, provider);
+const reader = new Contract("0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1", abi, provider);
 
-// Active, a score of at least 40, and a bond of at least 1,000 test SVR.
-if (!(await reader.isTrusted(agent, 40, 1000n * 10n ** 18n))) throw new Error("not in good standing");
+// Active, a score of at least 40, and a bond of at least 5 USDC.
+if (!(await reader.isTrusted(agent, 40, 5n * 10n ** 6n))) throw new Error("not in good standing");
 ```
 
-No account and no API key. [Check this live agent](https://sigvara.xyz/check?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910), or paste any address at [sigvara.xyz/check](https://sigvara.xyz/check).
+No account and no API key. [Check this live agent](https://sigvara.xyz/check?a=0x9d7181C8676fd40E4B31510dC0E573A0C0C2fa11), or paste any address at [sigvara.xyz/check](https://sigvara.xyz/check).
 
-[![sigvara.xyz/check answering for our demo agent: 41 out of 100, read from the chain](docs/img/check-live-agent.png)](https://sigvara.xyz/check?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910)
+[![sigvara.xyz/check answering for our demo agent: 50 out of 100, read from the chain](docs/img/check-live-agent.png)](https://sigvara.xyz/check?a=0x9d7181C8676fd40E4B31510dC0E573A0C0C2fa11)
 
 ## What you get back
 
-That agent is our demo agent. On 6 December 2026:
+That agent is our demo agent, run by our testnet simulation as ERC-8004 agent 897766. On 12 December 2026:
 
 | | |
 |---|---|
 | Status | Active |
-| Score | 41 out of 100: payment volume 16, delivery 8, age 12, community 5 |
-| Bond at risk | 5,000 test SVR |
-| Payments | 12 settled on chain since 18 September, from 9 different payers, every one marked delivered |
-| `isTrusted(agent, 40, 1,000 SVR)` | `true` |
+| Score | 50 out of 100: payment volume 20, delivery 13, age 12, community 5 |
+| Bond at risk | 5 USDC |
+| Payments | 390 settled on chain from 2 to 30 November, from 16 different payers; 302 carry the payer's signed "delivered" |
+| `isTrusted(agent, 40, 5 USDC)` | `true` |
 
-Every payment behind the score is [published](https://oracle.sigvara.xyz/evidence/0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19), so you can redo the arithmetic, and [this page](https://sigvara.xyz/epochs?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910) shows how the score got there. 41 is a short record: 12 payments in six weeks. A score under about 60 says little on its own, and no agent can pass 70 today, since two of the six factors need ERC-8004 feedback that no agent has yet. Read [what a fake score costs](docs/whitepaper.md#53-what-a-fake-score-costs) before you pick a threshold.
+Every payment behind the score is [published](https://oracle.sigvara.xyz/evidence/0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557), so you can redo the arithmetic, and [this page](https://sigvara.xyz/epochs?a=0x9d7181C8676fd40E4B31510dC0E573A0C0C2fa11) shows how the score got there. Every one of those payers is a wallet we control, so treat 50 as a worked example, not as outside demand. A score under about 60 says little on its own, and no agent can pass 70 today, since two of the six factors need ERC-8004 feedback that no agent has yet. Read [what a fake score costs](docs/whitepaper.md#53-what-a-fake-score-costs) before you pick a threshold.
 
 ## How it works
 

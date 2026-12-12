@@ -186,7 +186,7 @@ async function renderAgents() {
       <td>${X.esc(X.STATUS[a.status] ?? "?")}</td>
       <td><b>${a.total}</b></td>
       <td>${a.earned}</td>
-      <td class="num">${X.esc(X.fmtSvr(a.stake))}</td>
+      <td class="num">${X.esc(X.fmtUsdc(a.stake))}</td>
       <td>${rootLink(a)}</td>
       <td><button class="btn btn-secondary btn-sm" type="button" data-check="${a.didHash}">Check evidence</button></td>
     </tr>`;
@@ -250,7 +250,7 @@ function showInLobby(a) {
         <dt>Status</dt><dd>${X.esc(X.STATUS[a.status] ?? "?")}</dd>
         <dt>Matured score</dt><dd>${a.total}</dd>
         <dt>Earned</dt><dd>${a.earned}</dd>
-        <dt>Stake</dt><dd>${X.esc(X.fmtSvr(a.stake))}</dd>
+        <dt>Stake</dt><dd>${X.esc(X.fmtUsdc(a.stake))}</dd>
       </dl>
     </div>
     <button class="btn btn-secondary btn-sm" type="button" id="lobbyCheck">Check evidence</button>`;
