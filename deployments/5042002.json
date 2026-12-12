@@ -121,7 +121,7 @@
     "note": "Contracts the registries no longer use. On 12 December 2026 Arc testnet moved the agent stake and the operator bond to USDC (ADR 0015 step 4, ADR 0016 step 5; operations runbook section 10). Each token is fixed at initialize, so each move is a new proxy. The old ones stay deployed and keep what was bonded in them.",
     "staking": {
       "proxy": "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B",
-      "token": "0x41De2D6D55318e197a00E8f5B496eA2790e23E6c",
+      "token": "svrToken",
       "retiredAt": "2026-12-12",
       "note": "the SVR staking contract: the identity registry's stake view moved to the USDC staking contract in block 76939473, and its STAKING_CORE_ROLE and committee role were revoked in the same broadcast",
       "current": "0xa62c6e05E1Cf989bE83046bEfE27e7dC0Bc4C01A",
@@ -169,7 +169,7 @@
     },
     "oracleBond": {
       "proxy": "0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171",
-      "token": "0x41De2D6D55318e197a00E8f5B496eA2790e23E6c",
+      "token": "svrToken",
       "retiredAt": "2026-12-12",
       "note": "the SVR operator bond: the reputation registry's operatorBond moved to the USDC bond in block 76933907, once both operators were bonded and admitted there",
       "current": "0x19224cdf56203aeA1fe627100A46930bc2B39FbB",
