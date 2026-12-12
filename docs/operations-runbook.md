@@ -17,14 +17,14 @@ key is [incident-operator-key.md](incident-operator-key.md); bringing up an oper
 | State volume | `sigvara-oracle_oracle_state` | `sigvara-checker_checker_state` |
 | Local port, for `/metrics` | `127.0.0.1:3030` | `127.0.0.1:3031` |
 
-**What runs what, as of 8 December 2026.** Each public `/health` names its own commit, and that is the
+**What runs what, as of 12 December 2026.** Each public `/health` names its own commit, and that is the
 one to trust when this table has gone stale.
 
 | Service | Host | Commit | Since (UTC) |
 |---|---|---|---|
 | Primary oracle | `archipelago-standby` | `be65ee3` | 8 December, 15:09 |
 | Checker | `packrai-vps` | `be65ee3` | 8 December, 15:09 |
-| Event index | `archipelago-standby` | `b95f0aa` | 5 November, 13:31 |
+| Event index | `archipelago-standby` | `532283c` | 12 December, 14:23 |
 | Watcher | a third host | `8f7b6bc` | 17 November, 19:38 |
 | Policy signer | `packrai-vps` | `93c244b` | 29 November, 02:37 |
 | ERC-8004 publisher | `archipelago-standby` | `be65ee3` | 8 December, 15:20 |
