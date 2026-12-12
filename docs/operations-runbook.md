@@ -948,9 +948,9 @@ deployed and keep what was bonded in them. Each step is David's go.
 `0xEd927B469a4082348bA436FC24Ec962A47f216a5`, both operators bonded and were admitted, and `setOperatorBond`
 pointed at it in block 76,933,907. In the next epoch both operators proposed, the primary finalized nine
 proposals made before the switch, and neither logged `OracleNotBonded`. The stake moved after that epoch:
-the new staking contract is `0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3`, deployed in block 76,939,446, with
+the new staking proxy is `0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3`, deployed in block 76,939,450 (its implementation in 76,939,446), with
 the stake view pointed at it in block 76,939,473, and its Reader is
-`0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1`. Two agents bonded again: the README's demo agent and the one
+`0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1`. One agent bonded again that day: the README's demo agent, the one
 linked to ERC-8004 agent 897766, which the validator answers. Both keepers read the new contract from 12:14
 UTC. Forge's own fee estimate on Arc paid 585 gwei for the bond's deployment against a base fee near 20, so
 every later broadcast passed `--with-gas-price 50gwei --priority-gas-price 5gwei`.

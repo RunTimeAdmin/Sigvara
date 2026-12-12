@@ -99,6 +99,11 @@ contract SplitAuthorityForkTest is Test {
     address constant ORACLE_BOND = 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171;
     address constant SVR = 0x41De2D6D55318e197a00E8f5B496eA2790e23E6c;
 
+    /// The last block before the stake moved to USDC (operations runbook section 10). The
+    /// move revoked the roles these SVR contracts held, which the role checks and the slash
+    /// in flight rely on, so the fork rolls back to it, as SlashDrillFork.t.sol does.
+    uint256 constant FORK_BLOCK = 76_939_445;
+
     address constant DEPLOYER = 0x18CBcE50390f5f6ebe4E20Fc17833F25c8D94811;
     address constant ORACLE_KEY = 0x989aabd69631f81A6B2c8Ce508C32aa219EC172D;
     address constant COMMITTEE_KEY = 0x045D6C1d8404297F13596061388f6598fA94a5b7;
@@ -147,6 +152,7 @@ contract SplitAuthorityForkTest is Test {
 
     function setUp() public {
         if (block.chainid != ARC_TESTNET) return;
+        vm.rollFork(FORK_BLOCK);
 
         safeOwner = vm.addr(ownerPk);
         safe = _deployRealSafe(safeOwner);
