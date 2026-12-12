@@ -657,7 +657,7 @@ included.
    must return a count of 1 and the agent's spendable score, and after a score change, the new score.
 6. Empty `VALIDATE_ALLOW_AGENT_IDS` and redeploy.
 
-**Where it stands**, on Arc testnet as of 30 November 2026:
+**Where it stands**, on Arc testnet as of 11 December 2026:
 - `SigvaraValidator` is `0x66A2F051C32CD897082840fe3bae59Df3833c263`, deployed in block 74,645,550 and verified on
   the explorer. Its bytecode matches a build of this repository (`node scripts/check-bytecode.mjs`).
 - Steps 1 to 4 are done, with `VALIDATE_FROM_BLOCK=74645550`. Sigvara's registration names the contract:
@@ -665,12 +665,12 @@ included.
 - Step 5: agent 897766's owner opened request
   `0x164f36a21fc183017ff155632a58a69266e80a1eeeaecec808d99ac6366564da` in block 74,648,938, and the shadow log
   showed `answer agent 897766 ← 51`. The first live answer went out in block 74,650,695, in transaction
-  `0x88eafd2e2fc76e1c54032026ae9e377f4c520e8b064f2c5b937c59299c2c6e8f`. `getSummary` returns a count of 1 and 51,
-  the agent's spendable score, `getValidationStatus` returns 51 with the tag `sigvara`, and the keccak of the
-  response file equals its `responseHash`.
+  `0x88eafd2e2fc76e1c54032026ae9e377f4c520e8b064f2c5b937c59299c2c6e8f`. `getSummary` returned a count of 1 and 51,
+  the agent's spendable score, `getValidationStatus` returned 51 with the tag `sigvara`, and the keccak of the
+  response file equaled its `responseHash`.
 - Step 6: `VALIDATE_ALLOW_AGENT_IDS` has been empty since 19:47 UTC on 30 November, so the publisher answers
   every linked agent whose request names the validator. That day only 897766's request named it.
-- Still to come: the new answer after a score change.
+- After a score change: the score fell to 50, and the answer of 50 went out in block 76,629,896 on 10 December, read back the same way.
 
 **When it stops answering**, the log says why:
 - `answering blocked: ...` is a failed gate: one of the feedback gates above, or
