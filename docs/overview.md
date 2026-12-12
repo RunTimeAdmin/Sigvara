@@ -68,19 +68,19 @@ The documents below are written by hand and are the authority on intent, trade-o
 > `node scripts/record-implementations.mjs --check` fails if the file and the chain
 > disagree.
 >
-> **The testnet runs this repository's contracts as of `8f5e34a` (staking, the oracle bond and the reader as of `f3e69fe`), with older role administrators.**
+> **The testnet runs this repository's contracts as of `8f5e34a` (staking, the oracle bond and the reader as of `f3e69fe`), with older role administrators on identity and reputation.**
 > The four proxies were upgraded in place on 26 October 2026 with `script/Upgrade.s.sol`, to the
 > contracts at `fdce1a7`, the staking proxy again on 28 October 2026, to `f89b3b9`, and on
 > 2 November 2026, to `25c2d59`, and the oracle bond proxy later that day, to `76bbc97`, and the reputation proxy on 4 November 2026, to `f35cbc6`. `SigvaraReader` was deployed the same day at `7e461f4`. On 5 November 2026 the reputation and oracle bond proxies moved to `dcad617`, and on 10 November 2026 to `44ff8e8`, and the reputation proxy on 15 November 2026 to `a101f07`, and the identity and reputation proxies on 16 November 2026 to `949cc17`. Staking's changes since `25c2d59` waited for the slash drill to end (the proxy ran the `44ff8e8` build for 397 blocks on 10 November by mistake and was rolled back), and on 24 November 2026 the staking proxy moved to `4e8c56b`, with a new `SigvaraReader` deployed the same day. On 7 December 2026 the identity and reputation proxies moved to `8f5e34a`. On 12 December 2026 staking and the oracle bond were redeployed with USDC as their token (new proxies, built from `f3e69fe`), with a new `SigvaraReader`, and the earlier ones were retired. `--check` confirms the file matches the chain. A contract change merged after it is not on the testnet until the next upgrade. The guardian pause, admin-ruled disputes with a veto, a lapse and a bound on late upholds,
 > launch floors and ceilings, operator signers, the reporter check at slash execution, a
 > withdrawal's claim time fixed when it is queued, an oracle operator's exit time fixed when it starts to leave, the refusal of evidence the admin rejected, a score's age counted from its proposal, a stranded score that can be discarded, an empty bond deposit refused,
-> and a slash that pays the committee nothing are live. An upgrade does not rewrite role administrators, so the proxies keep what the
-> 21 September code set up: the admin still grants the slasher, committee and staking-core roles
-> and administers `UPGRADER_ROLE`, and the timelocked role grants described below do not apply to
-> them. A withdrawal queued before the upgrade follows the live unbonding period until it is
+> and a slash that pays the committee nothing are live. An upgrade does not rewrite role administrators, so the identity and reputation proxies keep what the
+> 21 September code set up: the admin still grants the committee and staking-core roles and administers `UPGRADER_ROLE`,
+> and the timelocked role grants described below do not apply to them. The staking and oracle bond contracts of 12 December have the
+> current administrators, but the deployer holds `UPGRADER_ROLE` there, not a timelock. On the retired SVR staking contract, a withdrawal queued before the 26 October upgrade follows the live unbonding period until it is
 > claimed; one queued after it is fixed when queued.
 > `SigvaraReader` is deployed too, and holds no roles. `test/SlashDrillFork.t.sol` rehearses the
-> deployed behaviour.
+> retired SVR staking contract's behaviour, at the last block before the move to USDC.
 
 
 Chain ID `5042002`, RPC `https://rpc.testnet.arc.io`, USDC as native gas. Canonical
@@ -685,17 +685,17 @@ A second workflow, [`live-checks.yml`](../.github/workflows/live-checks.yml), ru
 
 ## Access Control Summary
 
-The permissions column describes the contracts on `main`. The Arc testnet proxies run the same
+The permissions column describes the contracts on `main`. The Arc testnet identity and reputation proxies run the same
 implementations, but they were initialised by the 21 September code and an upgrade does not rewrite
-role administrators, so on them the admin also grants the slasher, committee and staking-core roles
-and administers `UPGRADER_ROLE` (see [Deployed contracts](#deployed-contracts-arc-testnet)).
+role administrators, so on them the admin also grants the committee and staking-core roles and administers `UPGRADER_ROLE`.
+The staking and oracle bond contracts of 12 December have the current administrators (see [Deployed contracts](#deployed-contracts-arc-testnet)).
 
 | Role | Holder (Testnet) | Mainnet target | Permissions |
 |---|---|---|---|
 | `DEFAULT_ADMIN_ROLE` | Deployer EOA `0x18CBcE50…` | Admin Safe | Grant `ORACLE_ROLE` and `GUARDIAN_ROLE`, admit and remove oracle operators (`admit`, `removeOperator`), revoke any role except `UPGRADER_ROLE`, set parameters (the periods, the score window and the maturity rate each have a floor and a ceiling; the minimum stake and the bond amount only have to be above zero), rule on a disputed slash, veto a pending or disputed slash. It cannot wire the stake view, the oracle bond or the slash beneficiary, and cannot grant the slasher, committee or staking-core roles: those need `UPGRADER_ROLE` |
 | `UPGRADER_ROLE` | Deployer EOA `0x18CBcE50…` | Governance timelock (48 hours) | Authorize UUPS upgrades, wire the stake view, the oracle bond and the slash beneficiary (`setStakeView`, `setOperatorBond`, `setSlashBeneficiary`), and grant the slasher, slashing committee and staking core roles. On a registry initialised by the current code it is administered by itself, so the admin cannot grant it |
 | `GUARDIAN_ROLE` | A guardian key chosen at the upgrade, granted by the deployer on all four proxies | A separate, lighter key | Pause new inflows (registrations, stake deposits, score proposals, bond deposits) for three days at a time. Never exits, slash rulings or finalization, and the admin can revoke it at once |
-| `STAKING_CORE_ROLE` | `SigvaraStaking` `0xA69d62B2…` | `SigvaraStaking` | Suspend / slash agents, zero reputation, clear slash suspensions |
+| `STAKING_CORE_ROLE` | `SigvaraStaking` `0xf608922C…` | `SigvaraStaking` | Suspend / slash agents, zero reputation, clear slash suspensions |
 | `ORACLE_ROLE` | Primary `0x6352b8FF…` + checker `0x989aabd6…`, both bonded and each signing with its own bond key (neither has named a signer) | Multiple independently operated bonded operators, each signing with a key its cold bond owner has named | Propose reputation scores (and charge epoch fees on `SigvaraEpochFees`, which is not deployed at launch) |
 | `SLASHING_COMMITTEE_ROLE` | EOA `0x045d6c1D…` | 3-of-5 multisig | Initiate and cancel slash proposals, reject bad scores. It does not rule on disputes |
 | Operator | Agent registrant | Agent registrant | Register, suspend, reinstate, rotate key, transfer the agent |

@@ -280,15 +280,15 @@ forge script script/DeployReader.s.sol --rpc-url $RPC --broadcast -vvvv
 
 `SMOKE_AGENT` is optional. When set, the script reads that agent's standing through the new
 reader and fails if it cannot, which exercises every registry call and would expose a proxy
-running older code than the interfaces expect. Registry addresses are in
-`deployments/<chainId>.json`, which does not list a reader. If a registry upgrade ever changes
+running older code than the interfaces expect. Registry addresses, and the reader's, are in
+`deployments/<chainId>.json`. If a registry upgrade ever changes
 a function the reader calls, deploy a new reader.
 
 A reader built from the current source reads the slash state with staking's `slashState`, which
 copies one field where `getSlashProposal` copied the whole proposal and its evidence. A staking
 proxy running code from before that view cannot answer it, and every `trust` call for a
 registered agent would revert, so deploy such a reader only after staking is upgraded, with
-`SMOKE_AGENT` set. The earlier Arc testnet reader, `0x2921b4eE879CdF5793FA273BbDc4E7dF01ABcef8`, calls `getSlashProposal`, which stays, so it still answers.
+`SMOKE_AGENT` set. The two earlier Arc testnet readers, `0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17` and `0x2921b4eE879CdF5793FA273BbDc4E7dF01ABcef8`, still answer, but they read the stake and slash state from the SVR staking contract retired on 12 December 2026 and the status and score from the live registries, so they can call an agent trusted that has not bonded again in USDC. Use the current reader.
 
 ## Example
 
