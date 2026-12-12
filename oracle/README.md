@@ -883,12 +883,12 @@ Setup, step by step with the exact transactions, is in
 1. A separate wallet, on separate hardware, with a **different RPC endpoint**. A checker
    sharing a host and a chain view with what it checks mostly proves the code is
    deterministic.
-2. `depositBond()` on `SigvaraOracleBond` for at least `bondAmount` (25,000 SVR on
-   Arc testnet), then admission by `DEFAULT_ADMIN_ROLE` via `admit()`. The testnet
-   figure is set above the faucet's reach on purpose: `SVRToken.faucet()` mints up to
-   10,000 per address per day, so a bond of 1,000 was a tenth of one free daily claim
-   and deterred nothing. 25,000 is two and a half days of claims: a nuisance for a
-   casual sybil, trivial for anyone actually standing up an operator.
+2. `depositBond()` on `SigvaraOracleBond` for at least `bondAmount` (50 USDC on
+   Arc testnet), then admission by `DEFAULT_ADMIN_ROLE` via `admit()`. Until 12
+   December 2026 the testnet bond was 25,000 of a faucet token (`SVRToken.faucet()`
+   mints up to 10,000 per address per day), sized at two and a half days of claims.
+   It is USDC now, as on mainnet ([ADR 0016](../docs/adr/0016-operator-bond-in-usdc.md)),
+   and the retired bond contract still holds the old bonds.
 3. `ORACLE_ROLE` on `SigvaraReputation`, granted by `DEFAULT_ADMIN_ROLE`. If another key owns
    the bond, that owner first names this wallet with `setSigner` (docs/arc.md, section 4b).
 4. Its own `ORACLE_STATE_PATH`. Sharing a state file would mean sharing the payment

@@ -61,7 +61,7 @@
         <div class="net-strip" role="note">
           <span><b>Network</b> Arc testnet &#183; chain ID <span class="mono">5042002</span> &#183; <a id="explorerLink" href="https://explorer.testnet.arc.io" rel="noopener">explorer</a></span>
           <span><b>Gas</b> USDC is the native token</span>
-          <span><b>Bond</b> a testnet faucet ERC-20 that carries the SVR name and symbol, mintable by anyone and worth nothing &#183; mainnet SVR is a different token at a different address (<a href="docs/token">token page</a>)</span>
+          <span><b>Bond</b> USDC, the same token as the gas, from the same faucet &#183; the minimum is 5 USDC</span>
           <span><b>Time</b> about ten minutes</span>
         </div>
       </div>
@@ -82,13 +82,12 @@
         </article>
 
         <article class="step" data-step="2" data-state="locked">
-          <div class="step-head"><div><div class="step-num">02 / TOKENS</div><h2>Claim bond tokens</h2></div><span class="step-state">Waiting</span></div>
+          <div class="step-head"><div><div class="step-num">02 / TOKENS</div><h2>Hold the bond in USDC</h2></div><span class="step-state">Waiting</span></div>
           <div class="step-body">
-            <p>The bond is posted in SVR, a plain ERC-20 deployed for the testnet with an open faucet: 10,000 tokens per address per day, no gate. Call <span class="mono">faucet(amount)</span> on the token, or use the button in the testnet app, which does the same call.</p>
-            <p>This token has no value and is not the mainnet SVR. If a mainnet token is ever issued, its address will be published here first.</p>
+            <p>The bond is posted in USDC, the same token that pays for gas, so the Circle faucet from step 1 covers it. The staking contract asks for at least 5 USDC, read through the token's ERC-20 interface, which counts in 6 decimals.</p>
             <div class="controls">
               <a class="button" href="app">Open the app <span aria-hidden="true">&#8599;</span></a>
-              <a class="button" href="https://explorer.testnet.arc.io/address/0x41De2D6D55318e197a00E8f5B496eA2790e23E6c" rel="noopener">SVR contract</a>
+              <a class="button" href="https://explorer.testnet.arc.io/address/0x3600000000000000000000000000000000000000" rel="noopener">USDC contract</a>
             </div>
             <div class="result step-live" aria-live="polite"></div>
           </div>
@@ -162,7 +161,7 @@
           <dl class="kv">
             <dt>Operator</dt><dd id="cardOperator">&#8212;</dd>
             <dt>Gas</dt><dd id="cardGas">&#8212;</dd>
-            <dt>SVR spare</dt><dd id="cardSvr">&#8212;</dd>
+            <dt>USDC spare</dt><dd id="cardSvr">&#8212;</dd>
             <dt>Bonded / min</dt><dd id="cardStake">&#8212;</dd>
           </dl>
         </div>
@@ -188,6 +187,6 @@
   </footer>
 
   <script src="assets/did.js?v=testnet1"></script>
-  <script src="assets/testnet.js?v=lows1"></script>
+  <script src="assets/testnet.js?v=usdc1"></script>
 </body>
 </html>

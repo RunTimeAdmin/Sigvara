@@ -7,10 +7,10 @@ import { Contract, JsonRpcProvider } from "ethers";
 
 const abi = ["function isTrusted(address,uint8,uint256) view returns (bool)"];
 const provider = new JsonRpcProvider("https://rpc.testnet.arc.io");
-const reader = new Contract("0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17", abi, provider);
+const reader = new Contract("0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1", abi, provider);
 
-// Active, a score of at least 40, and a bond of at least 1,000 test SVR.
-if (!(await reader.isTrusted(agent, 40, 1000n * 10n ** 18n))) throw new Error("not in good standing");
+// Active, a score of at least 40, and a bond of at least 5 USDC.
+if (!(await reader.isTrusted(agent, 40, 5n * 10n ** 6n))) throw new Error("not in good standing");
 ```
 
 No account and no API key. [Check this live agent](https://sigvara.xyz/check?a=0xCc52Cd92963f8A86d04dB29a4810d1e01D193910), or paste any address at [sigvara.xyz/check](https://sigvara.xyz/check).

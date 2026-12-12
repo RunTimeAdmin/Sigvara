@@ -6,7 +6,7 @@ This guide takes you from zero to a registered, reputation-tracked AI agent on *
 
 - Node.js 18+
 - A wallet with Arc testnet USDC ([faucet](https://faucet.circle.com))
-- Testnet stake tokens — call the faucet on the SVRToken contract (see below)
+- At least 5 USDC on Arc testnet for the stake: the same faucet pays it (see below)
 
 ## 1. Install the SDK
 
@@ -18,7 +18,7 @@ npm install @sigvara/protocol-sdk ethers
 
 ```bash
 # .env
-OPERATOR_PRIVATE_KEY=0x...      # needs Arc testnet USDC for gas + SVR for stake
+OPERATOR_PRIVATE_KEY=0x...      # needs Arc testnet USDC for gas and for the stake
 RPC_URL=https://rpc.testnet.arc.io
 ```
 
@@ -27,14 +27,14 @@ Testnet contract addresses (Arc testnet, chain ID `5042002` — from `deployment
 ```
 IDENTITY_ADDRESS=0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd
 REPUTATION_ADDRESS=0x6603C96275e85F724Cdf74666b399365e4cA29ed
-STAKING_ADDRESS=0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B
-SVR_TOKEN=0x41De2D6D55318e197a00E8f5B496eA2790e23E6c
+STAKING_ADDRESS=0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3
+STAKE_TOKEN=0x3600000000000000000000000000000000000000   # USDC, 6 decimals
 ```
 
 
-## 3. Get testnet stake tokens
+## 3. Check your testnet USDC
 
-The testnet SVRToken has an `onlyOwner` mint and a public `faucet(amount)`: up to 10,000 SVR per call, one call per wallet per 24 hours.
+Since 12 December 2026 the testnet stake is USDC, as it will be on mainnet. Get it from the [Circle faucet](https://faucet.circle.com); the staking contract's `minimumStake` is 5 USDC.
 
 ```typescript
 import { ethers } from 'ethers';
@@ -42,15 +42,14 @@ import { ethers } from 'ethers';
 const provider = new ethers.JsonRpcProvider(process.env.RPC_URL);
 const signer = new ethers.Wallet(process.env.OPERATOR_PRIVATE_KEY, provider);
 
-const svr = new ethers.Contract(
-  '0x41De2D6D55318e197a00E8f5B496eA2790e23E6c',  // SVR_TOKEN
-  ['function faucet(uint256 amount) external', 'function balanceOf(address) view returns (uint256)'],
+const usdc = new ethers.Contract(
+  '0x3600000000000000000000000000000000000000',  // STAKE_TOKEN
+  ['function balanceOf(address) view returns (uint256)'],
   signer
 );
 
-await svr.faucet(ethers.parseEther('1000'));
-const balance = await svr.balanceOf(signer.address);
-console.log('SVR balance:', ethers.formatEther(balance));
+const balance = await usdc.balanceOf(signer.address);
+console.log('USDC balance:', ethers.formatUnits(balance, 6));
 ```
 
 ## 4. Generate an Ed25519 keypair
@@ -88,7 +87,7 @@ carries it over `minimumStake`. That deposit is what activates it.
 ```typescript
 import { registerAgent, depositStake } from '@sigvara/protocol-sdk';
 
-const minStake = ethers.parseEther('1000'); // minimumStake on testnet
+const minStake = ethers.parseUnits('5', 6); // minimumStake on testnet, 5 USDC
 
 // agentSigner proves control of agentAddress. Here the agent address IS the operator
 // wallet (step 4), so the same signer does both jobs. When they differ, pass a signer

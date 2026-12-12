@@ -56,10 +56,10 @@
 
 <span class="kw">const</span> abi = [<span class="str">"function isTrusted(address,uint8,uint256) view returns (bool)"</span>];
 <span class="kw">const</span> provider = <span class="kw">new</span> <span class="fn">JsonRpcProvider</span>(<span class="str">"https://rpc.testnet.arc.io"</span>);
-<span class="kw">const</span> reader = <span class="kw">new</span> <span class="fn">Contract</span>(<span class="str">"0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17"</span>, abi, provider);
+<span class="kw">const</span> reader = <span class="kw">new</span> <span class="fn">Contract</span>(<span class="str">"0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1"</span>, abi, provider);
 
-<span class="cm">// Active, a score of at least 40, and a bond of at least 1,000 test SVR.</span>
-<span class="kw">if</span> (!(<span class="kw">await</span> reader.<span class="fn">isTrusted</span>(agent, <span class="num">40</span>, <span class="num">1000n</span> * <span class="num">10n</span> ** <span class="num">18n</span>))) <span class="kw">throw new</span> <span class="fn">Error</span>(<span class="str">"not in good standing"</span>);</code></pre>
+<span class="cm">// Active, a score of at least 40, and a bond of at least 5 USDC (6 decimals).</span>
+<span class="kw">if</span> (!(<span class="kw">await</span> reader.<span class="fn">isTrusted</span>(agent, <span class="num">40</span>, <span class="num">5000000n</span>))) <span class="kw">throw new</span> <span class="fn">Error</span>(<span class="str">"not in good standing"</span>);</code></pre>
     <p><code>isTrusted</code> is true when the agent is Active, its bond meets both the protocol's current minimum and yours, and its score is at least yours. An address that never registered is false, whatever you ask for. A score below roughly 60 says little on its own, so read <a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/whitepaper.md#53-what-a-fake-score-costs">what a fake score costs</a> before you pick a number.</p>
     <p class="netnote">It tells you about an address. It does not tell you that your caller controls that address, so use it where you already know the address. If a caller only claims to be the agent, use the gate below.</p>
   </div>
@@ -72,10 +72,10 @@
         <span class="kw">external view returns</span> (bool);
 }
 ISigvaraReader <span class="kw">constant</span> SIGVARA =
-    <span class="fn">ISigvaraReader</span>(<span class="num">0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17</span>);
+    <span class="fn">ISigvaraReader</span>(<span class="num">0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1</span>);
 
 <span class="cm">// Then, in any function:</span>
-<span class="fn">require</span>(SIGVARA.<span class="fn">isTrusted</span>(msg.sender, <span class="num">40</span>, <span class="num">1000e18</span>), <span class="str">"not in good standing"</span>);</code></pre>
+<span class="fn">require</span>(SIGVARA.<span class="fn">isTrusted</span>(msg.sender, <span class="num">40</span>, <span class="num">5e6</span>), <span class="str">"not in good standing"</span>);</code></pre>
   </div>
 
   <div class="app-card">
@@ -89,7 +89,7 @@ ISigvaraReader <span class="kw">constant</span> SIGVARA =
   addresses: {
     identity: <span class="str">"0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd"</span>,
     reputation: <span class="str">"0x6603C96275e85F724Cdf74666b399365e4cA29ed"</span>,
-    staking: <span class="str">"0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B"</span>,
+    staking: <span class="str">"0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3"</span>,
   },
   threshold: <span class="num">40</span>,
   audience: <span class="str">"https://your-service.example"</span>,
@@ -157,7 +157,7 @@ ISigvaraReader <span class="kw">constant</span> SIGVARA =
 </footer>
 
 <script src="assets/did.js?v=32000f8"></script>
-<script src="assets/explorer.js?v=lows1"></script>
-<script src="assets/integrate.js?v=integrate2"></script>
+<script src="assets/explorer.js?v=usdc1"></script>
+<script src="assets/integrate.js?v=usdc1"></script>
 </body>
 </html>

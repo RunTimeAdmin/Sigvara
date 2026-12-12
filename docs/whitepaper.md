@@ -539,7 +539,7 @@ Stated because they are true, not because they are solved.
 ## 6. The token
 
 SVR is the token the treasury pays rewards in; on mainnet agents stake and oracle operators bond USDC ([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)). It launched on Arc mainnet on 9 November 2026 at
-`0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B` ([token.md](token.md)); the bond token on Arc testnet is a faucet ERC-20
+`0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B` ([token.md](token.md)); the bond token on Arc testnet is USDC, and the retired testnet contracts held a faucet ERC-20
 with the same name. It is not a governance token and it is not a claim on revenue.
 
 **Supply** is 1,000,000,000, fixed at creation. The contract is a plain ERC-20 with no
@@ -564,11 +564,11 @@ Providing liquidity earns nothing. The reward is for bonded, slashable service.
 
 | Parameter | Testnet (on chain today) | Mainnet | Share of supply |
 |---|---|---|---|
-| `bondAmount` | 25,000 SVR | 1,000 USDC | n/a |
-| `minimumStake` | 1,000 SVR | 5 USDC | n/a |
+| `bondAmount` | 50 USDC | 1,000 USDC | n/a |
+| `minimumStake` | 5 USDC | 5 USDC | n/a |
 | `epochFee` | 0 (registry not deployed) | registry not deployed at launch | n/a |
 
-The testnet bond was raised from 1,000 to 25,000 on 20 September 2026. The faucet mints
+The testnet bond was raised from 1,000 to 25,000 SVR on 20 September 2026, and moved to 50 USDC on 12 December 2026. The SVR faucet mints
 10,000 per address per day, so a 1,000 bond was a tenth of one free claim and bonded
 nothing. Section 10 shows how to check every figure here against the chain.
 
@@ -578,7 +578,7 @@ reviews both before an operator run by another party is admitted. It also review
 and both when active agents pass 250 and at minimum
 every two quarters.
 
-The testnet token is a separate contract with a public faucet. It carries the SVR name
+The retired testnet token is a separate contract with a public faucet. It carries the SVR name
 and symbol, anyone can mint it, it is worth nothing, and it is not the token. Full detail
 in [token.md](token.md).
 
@@ -592,9 +592,9 @@ Live on Arc testnet, chain 5042002, where USDC is the native gas asset.
 |---|---|
 | `SigvaraIdentity` | `0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd` |
 | `SigvaraReputation` | `0x6603C96275e85F724Cdf74666b399365e4cA29ed` |
-| `SigvaraStaking` | `0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B` |
-| `SigvaraOracleBond` | `0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171` |
-| testnet `SVRToken` | `0x41De2D6D55318e197a00E8f5B496eA2790e23E6c` |
+| `SigvaraStaking` | `0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3` |
+| `SigvaraOracleBond` | `0xEd927B469a4082348bA436FC24Ec962A47f216a5` |
+| retired testnet `SVRToken` | `0x41De2D6D55318e197a00E8f5B496eA2790e23E6c` |
 
 All are UUPS proxies except the token.
 
@@ -613,14 +613,14 @@ hardware from the primary and a separate RPC provider, with its own 25,000 SVR b
 its own state; and the divergence watcher that consumes its output, on a third host with
 no key and no state. `activeCount` on `SigvaraOracleBond` is 2. The checker exposes
 `/health`, `/divergence`, `/evidence` and `/outcomes` publicly at `checker.sigvara.xyz`;
-every write path 404s before reaching the service. `SigvaraReader`, one read for a contract that gates on an agent's standing, was deployed on 4 November 2026 and replaced on 24 November 2026, after the staking upgrade, by the one at `0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`.
+every write path 404s before reaching the service. `SigvaraReader`, one read for a contract that gates on an agent's standing, was deployed on 4 November 2026 and replaced on 24 November 2026, after the staking upgrade, by the one at `0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`, and on 12 December 2026 by the one at `0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1`.
 
 **Not deployed:** `SigvaraEpochFees`. Scoring on Arc testnet is free and nothing is
 charged. The app disables every fee control rather than pointing at an address with no
 code.
 
 **Deployed contracts versus `main`.** The Arc testnet proxies run the implementations recorded in
-`deployments/5042002.json`, which are the contracts at commit `8f5e34a` of 7 December 2026. The four proxies were upgraded in place with `script/Upgrade.s.sol` to `fdce1a7` on
+`deployments/5042002.json`, which are the identity and reputation contracts at commit `8f5e34a` of 7 December 2026, and the staking, oracle bond and reader deployed from `f3e69fe` on 12 December 2026. Before that the four proxies were upgraded in place with `script/Upgrade.s.sol` to `fdce1a7` on
 26 October, the staking proxy again to `f89b3b9` on 28 October and to `25c2d59` on 2 November, the oracle bond proxy to `76bbc97` the same day, the reputation proxy to `f35cbc6` on 4 November, and the reputation and oracle bond proxies to `dcad617` on 5 November and to `44ff8e8` on 10 November, and the reputation proxy to `a101f07` on 15 November, and the identity and reputation proxies to `949cc17` on 16 November, and the staking proxy to `4e8c56b` on 24 November, once the slash drill had ended, and the identity and reputation proxies to `8f5e34a` on 7 December. A contract
 change merged after that commit is not on the testnet until the next upgrade. The guardian pause, admin-ruled disputes with a veto, a lapse and a bound on late upholds, launch
 floors and ceilings, operator signers, the reporter check at slash execution, a withdrawal's claim time
@@ -646,7 +646,7 @@ fails when the site states something the contracts do not.
 Ordered by what unblocks what, not by difficulty. The goal is an outside team gating on a score. [roadmap.md](roadmap.md) lists what is open and what starts each step, and this section keeps the reasoning behind the main ones.
 
 1. ~~**A second bonded operator in checker mode.**~~ Running since 20 September 2026.
-   VPS separate from the primary, separate RPC provider, its own bond of 25,000 SVR, its
+   VPS separate from the primary, separate RPC provider, its own bond (25,000 SVR, and 50 USDC since 12 December 2026), its
    own state. `activeCount` went from 1 to 2. Both operators independently computed the
    demo agent at the same score from independently re-verified payment evidence.
 
@@ -737,8 +737,8 @@ Every number above is readable from the chain. `cast` is from Foundry.
 ```bash
 export ARC=https://rpc.testnet.arc.io
 export REP=0x6603C96275e85F724Cdf74666b399365e4cA29ed
-export STK=0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B
-export BOND=0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171
+export STK=0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3
+export BOND=0xEd927B469a4082348bA436FC24Ec962A47f216a5
 
 # Parameters this paper asserts
 cast call $REP "challengeWindow()(uint256)"  --rpc-url $ARC   # 21600 (6h)

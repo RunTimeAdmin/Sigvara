@@ -38,9 +38,14 @@
   // From deployments/5042002.json; scripts/check-docs.mjs checks each one against it.
   const IDENTITY    = "0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd";
   const REPUTATION  = "0x6603C96275e85F724Cdf74666b399365e4cA29ed";
-  const STAKING     = "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B";
-  const ORACLE_BOND = "0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171";
+  const STAKING     = "0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3";
+  const ORACLE_BOND = "0xEd927B469a4082348bA436FC24Ec962A47f216a5";
+  // The staking and bond contracts the 12 December 2026 move to USDC replaced. They stay deployed
+  // with their history and what was bonded in them, in SVR.
+  const OLD_STAKING     = "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B";
+  const OLD_ORACLE_BOND = "0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171";
   const SVR         = "0x41De2D6D55318e197a00E8f5B496eA2790e23E6c";
+  const USDC        = "0x3600000000000000000000000000000000000000";
   const DEPLOYER    = "0x18CBcE50390f5f6ebe4E20Fc17833F25c8D94811";
   // The operator of the slash-drill agents (docs/slash-drill.md, "The adversarial drill"). It
   // holds no role; the agents it bonds exist to be slashed at, so they are marked as Sigvara's.
@@ -136,7 +141,8 @@
     const d = new Date(Number(sec) * 1000);
     return sec > 0 && !Number.isNaN(d.getTime()) ? d.toISOString().replace("T", " ").slice(0, 16) + " UTC" : "an unknown time";
   }
-  // 18 decimals: the SVR test token, which bonds, stakes and the evidence amounts are in.
+  // 18 decimals: the SVR test token, which the evidence amounts are in, and which the stakes and
+  // bonds of the retired staking and bond contracts are in.
   function fmtSvr(raw) {
     try {
       const v = BigInt(raw);
@@ -144,6 +150,16 @@
       return (f ? `${i}.${f}` : i.toLocaleString("en-US")) + " SVR";
     } catch (_) { return "?"; }
   }
+  // 6 decimals: USDC, which the current staking and bond contracts hold.
+  function fmtUsdc(raw) {
+    try {
+      const v = BigInt(raw);
+      const i = v / 10n ** 6n, f = (v % 10n ** 6n).toString().padStart(6, "0").slice(0, 2).replace(/0+$/, "");
+      return (f ? `${i}.${f}` : i.toLocaleString("en-US")) + " USDC";
+    } catch (_) { return "?"; }
+  }
+  // An amount a staking or bond contract emitted, in the token that contract holds.
+  const fmtHeld = (contract, raw) => (same(contract, OLD_STAKING) || same(contract, OLD_ORACLE_BOND) ? fmtSvr(raw) : fmtUsdc(raw));
   const txLink = (h) => (isHash(h)
     ? `<a href="${EXPLORER}/tx/${h}" target="_blank" rel="noopener"><code>${short(h)}</code></a>` : "");
   const addrLink = (a) => (isAddr(a)
@@ -462,7 +478,7 @@
     return cached("sigvara-explorer:tail", async () => {
       const readAt = Date.now();
       const range = await tailRange();
-      const rows = range.from <= range.to ? await chainLogs([IDENTITY, STAKING, ORACLE_BOND], null, range.from, range.to) : [];
+      const rows = range.from <= range.to ? await chainLogs([IDENTITY, STAKING, ORACLE_BOND, OLD_STAKING, OLD_ORACLE_BOND], null, range.from, range.to) : [];
       return { ...range, rows, readAt };
     });
   }
@@ -553,31 +569,33 @@
 
   // One contract's logs for one event set, oldest first: from the event index and the chain, or,
   // when the index does not answer, from the Arc explorer and the chain. A row two sources hold
-  // is kept once. `tail` says where the history came from, for historyNote.
+  // is kept once. `tail` says where the history came from, for historyNote. `address` may be a
+  // list (a contract and the one it replaced); each log says which contract emitted it.
   async function contractLogs(address, names) {
+    const addresses = [].concat(address);
     const wanted = EVENTS.filter((e) => names.includes(e.name));
     const topics = new Map(wanted.map((e) => [e.topic, e]));
     let rows, more = false, how;
     try {
-      ({ rows, tail: how } = await indexLogs([address], { topic0: wanted.map((e) => e.topic) }));
+      ({ rows, tail: how } = await indexLogs(addresses, { topic0: wanted.map((e) => e.topic) }));
     } catch (indexError) {
-      const [first, tail] = await Promise.all([
-        explorerLogs(address, wanted),
+      const [firsts, tail] = await Promise.all([
+        Promise.all(addresses.map((a) => explorerLogs(a, wanted))),
         chainTail().catch((e) => ({ error: String(e?.message ?? e), rows: [] })),
       ]);
       // The tail starts past the explorer's newest indexed block as it was when the tail was read.
       // An explorer answer cached well before that ends earlier, and the blocks between would be
       // in neither, with no warning: read the explorer again in that case.
-      const indexed = Number(tail.readAt) - Number(first.readAt ?? 0) > STALE_PAIR_MS
-        ? await explorerLogs(address, wanted, tail.readAt) : first;
-      rows = [...indexed.rows, ...tail.rows];
-      more = indexed.more;
+      const all = await Promise.all(firsts.map((first, i) => (Number(tail.readAt) - Number(first.readAt ?? 0) > STALE_PAIR_MS
+        ? explorerLogs(addresses[i], wanted, tail.readAt) : first)));
+      rows = [...all.flatMap((a) => a.rows), ...tail.rows];
+      more = all.some((a) => a.more);
       const { rows: _, ...rest } = tail;
       how = { ...rest, indexError: String(indexError?.message ?? indexError) };
     }
     const logs = [], seen = new Set();
     for (const r of rows) {
-      if (!r || typeof r !== "object" || !same(r.address, address)) continue;
+      if (!r || typeof r !== "object" || !addresses.some((a) => same(r.address, a))) continue;
       const ev = topics.get(String(r?.topics?.[0]).toLowerCase());
       if (!ev || typeof r.data !== "string" || !/^0x[0-9a-fA-F]*$/.test(r.data)) continue;
       const tx = isHash(r.transactionHash) ? r.transactionHash.toLowerCase() : null;
@@ -587,6 +605,7 @@
       logs.push({
         name: ev.name,
         legacy: Boolean(ev.legacy),
+        contract: String(r.address).toLowerCase(),
         topics: r.topics.map((t) => String(t).toLowerCase()),
         data: r.data,
         block: parseInt(r.blockNumber, 16),
@@ -763,10 +782,10 @@
 
   const api = {
     CHAIN_ID, RPC, EXPLORER, INDEX, PRIMARY, CHECKER, SOURCE,
-    IDENTITY, REPUTATION, STAKING, ORACLE_BOND, SVR, DEPLOYER, DRILL_OPERATOR, KNOWN_AGENTS, OPERATORS,
+    IDENTITY, REPUTATION, STAKING, ORACLE_BOND, OLD_STAKING, OLD_ORACLE_BOND, SVR, USDC, DEPLOYER, DRILL_OPERATOR, KNOWN_AGENTS, OPERATORS,
     SEL, EVENTS, BOND_EVENTS, STATUS, BOND_STATUS, ZERO32, READING_HISTORY, TAIL_BLOCKS,
     esc, strip, pad32, word, wordAddr, isAddr, isHash, same, short, topicAddr,
-    fmtWhen, fmtSvr, txLink, addrLink, rootCode, commitLink, whoIs, failed,
+    fmtWhen, fmtSvr, fmtUsdc, fmtHeld, txLink, addrLink, rootCode, commitLink, whoIs, failed,
     PAYMENT_CHAINS, fmtAmount, paymentTxLink, paymentPayerLink,
     loadSimulation, simAgent, simWallet, simUnknown,
     getJson, rpcMany, ethCalls, MULTICALL3, aggregate3Call, aggregate3Answers, blockNumber, cached, chainLogs, addTimes, tailRange, indexLogs, contractLogs, historyNote,

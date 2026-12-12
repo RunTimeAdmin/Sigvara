@@ -12,8 +12,8 @@ export interface DepositStakeResult {
 // allowance is below it (approve sets the allowance, it does not add to it),
 // then deposits.
 //
-// `amount` is in the stake token's smallest unit: 6 decimals for USDC on Arc mainnet,
-// 18 for the testnet faucet token.
+// `amount` is in the stake token's smallest unit: 6 decimals for USDC on Arc mainnet and
+// testnet, 18 for the faucet token of the testnet staking contract retired in December 2026.
 export async function depositStake(
   signer: ethers.Signer,
   didHash: string,

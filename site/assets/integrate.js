@@ -5,11 +5,11 @@
   const X = window.SigvaraExplorer;
   const Did = window.SigvaraDid;
   // From deployments/5042002.json; scripts/check-docs.mjs checks it.
-  const READER = "0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17";
+  const READER = "0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1";
   // Sigvara's demo agent, named in docs/slash-drill.md and docs/divergence-log.md.
   const AGENT = "0xCc52Cd92963f8A86d04dB29a4810d1e01D193910";
   const MIN_SCORE = 40;
-  const MIN_BOND = 1000n * 10n ** 18n;
+  const MIN_BOND = 5n * 10n ** 6n;
 
   const selector = (signature) => Did.keccak256(Did.utf8(signature)).slice(0, 10);
   const body = document.querySelector("#liveCard .card-body");
@@ -26,8 +26,8 @@
       // Nine words: registered, status, active, score, earned, stake, slash, collateralized, scoreUpdatedAt.
       const score = Number(BigInt(X.word(trust, 3)));
       const stake = BigInt(X.word(trust, 5));
-      body.innerHTML = `<p><code>isTrusted(${X.short(AGENT)}, ${MIN_SCORE}, 1000e18)</code> just answered `
-        + `<b class="${yes ? "pill-ok" : "pill-warn"}">${yes}</b>. Your browser asked the chain directly. This agent has a score of ${score} and a bond of ${X.esc(X.fmtSvr(stake))}.</p>`
+      body.innerHTML = `<p><code>isTrusted(${X.short(AGENT)}, ${MIN_SCORE}, 5000000)</code> just answered `
+        + `<b class="${yes ? "pill-ok" : "pill-warn"}">${yes}</b>. Your browser asked the chain directly. This agent has a score of ${score} and a bond of ${X.esc(X.fmtUsdc(stake))}.</p>`
         + `<p>${links}</p>`;
     } catch (e) {
       body.innerHTML = X.failed("the reader from the chain", e) + `<p>${links}</p>`;

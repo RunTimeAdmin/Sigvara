@@ -35,7 +35,7 @@
 # the pinned commit but does NOT re-read env_file.
 #
 # Prerequisites, all of them, in oracle/RUNBOOK-second-operator.md: the wallet needs
-# its own 25,000 SVR bond, admission to the operator set, and ORACLE_ROLE. A checker
+# its own 50 USDC bond, admission to the operator set, and ORACLE_ROLE. A checker
 # that is not an admitted operator starts and logs a warning rather than failing, so
 # confirm step 4 landed rather than assuming a clean start means a working one.
 services:

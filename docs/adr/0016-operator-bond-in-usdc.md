@@ -8,7 +8,7 @@ decisions 6 to 8 and the consequences of [ADR 0015](0015-agent-stake-in-usdc.md)
 triggers, the plan for the 5,000,000 SVR held for the bonds, what it says SVR is for, and its statement that scoring
 epochs will be charged in SVR. Step 1 of section 7 lands with it in the repository, and in the wiki after the
 merge. It changes no contract. Code references
-are to main at `703c0bf`.
+are to main at `703c0bf`. Step 5 of section 7 was done on Arc testnet on 12 December 2026.
 
 ## 1. Context
 

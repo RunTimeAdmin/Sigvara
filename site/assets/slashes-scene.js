@@ -268,7 +268,7 @@ function start(host, list) {
     if (p.evidence) lines.push(`“${X.esc(p.evidence.length > 110 ? p.evidence.slice(0, 107) + "…" : p.evidence)}”`);
     if (p.disputed) lines.push("disputed by the operator");
     lines.push(p.state === "open" ? "<b>open</b>: not executed or dropped"
-      : p.state === "executed" ? `<b>executed</b> ${X.esc(X.fmtWhen(p.endTime))}: ${X.esc(X.fmtSvr(p.burned))} burned, ${X.esc(X.fmtSvr(p.toVictim))} to the victim${p.toReporter ? `, ${X.esc(X.fmtSvr(p.toReporter))} to the member who filed it` : ""}`
+      : p.state === "executed" ? `<b>executed</b> ${X.esc(X.fmtWhen(p.endTime))}: ${X.esc(X.fmtHeld(p.contract, p.burned))} burned, ${X.esc(X.fmtHeld(p.contract, p.toVictim))} to the victim${p.toReporter ? `, ${X.esc(X.fmtHeld(p.contract, p.toReporter))} to the member who filed it` : ""}`
         : `<b>${p.vetoed ? "vetoed" : "dropped"}</b> ${X.esc(X.fmtWhen(p.endTime))}`);
     lines.push("Click to read it in the list below.");
     return lines.join("<br>");
