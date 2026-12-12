@@ -44,7 +44,7 @@ funder proves nothing. The 50% bar stops ordinary refunds from tripping it.
 
 A3 rests on payer negatives that counted under [ADR 0011](0011-who-rules-negative-outcomes.md): signed by the
 payer, held 7 days, and not refunded by the agent in that time. Arc testnet operators have taken them since
-11 November 2026. Mainnet's do not yet, so there A3 waits until they do. On Arc testnet the stake token has no price, so there only the three-payer test applies.
+11 November 2026. Mainnet's do not yet, so there A3 waits until they do. Arc testnet has held the stake in USDC since 12 December 2026, so there a single loss paid in USDC, such as one on Base Sepolia, is weighed against the stake as on mainnet. A loss paid in the faucet token has no price, and for it only the three-payer test applies.
 
 ### 3. Operator violations
 

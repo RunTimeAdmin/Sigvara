@@ -31,8 +31,9 @@ services:
       SIGVARA_COMMIT: ${SIGVARA_COMMIT:?set SIGVARA_COMMIT in .env to the full 40-character commit hash}
       RPC_URL_FILE: /run/secrets/rpc_url
       EXPECTED_CHAIN_ID: "5042002"
-      # identity, reputation, staking and oracleBond from deployments/5042002.json.
-      INDEX_ADDRESSES: "0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd,0x6603C96275e85F724Cdf74666b399365e4cA29ed,0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B,0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171"
+      # identity and reputation, then the retired staking and bond of the SVR era (kept so their history
+      # stays served), then the current staking and oracleBond from deployments/5042002.json.
+      INDEX_ADDRESSES: "0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd,0x6603C96275e85F724Cdf74666b399365e4cA29ed,0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B,0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171,0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3,0xEd927B469a4082348bA436FC24Ec962A47f216a5"
       # The block identity, reputation and staking were created in, 18 September 2026; the bond
       # contract came later. Nothing before it is Sigvara's.
       INDEX_FROM_BLOCK: "62662196"

@@ -96,19 +96,13 @@
         </div>
 
         <div class="qs-step">
-          <div class="qs-header"><div class="qs-num">2</div><h3>Get testnet stake tokens</h3></div>
+          <div class="qs-header"><div class="qs-num">2</div><h3>Get testnet USDC to stake</h3></div>
           <div class="qs-body">
-            <p>Call the public faucet on the testnet <code>SVRToken</code>. This is a valueless test ERC-20 that exists so the staking path can be exercised — it is <strong>not</strong> the mainnet SVR, which launched on 9 November 2026 at a different address (<a href="token">token page</a>). It mints up to 10,000 per call, one call per wallet per 24 hours.</p>
+            <p>The testnet stake is USDC, the same token that pays for gas on Arc, so <a href="https://faucet.circle.com" rel="noopener">Circle's faucet</a> covers it. Choose Arc testnet. The staking contract asks for at least 5 USDC, and the USDC contract counts in 6 decimals. Then connect the operator wallet:</p>
             <pre><code><span class="kw">import</span> { ethers } <span class="kw">from</span> <span class="str">'ethers'</span>;
 
 <span class="kw">const</span> provider = <span class="kw">new</span> ethers.<span class="fn">JsonRpcProvider</span>(process.env.RPC_URL);
-<span class="kw">const</span> signer   = <span class="kw">new</span> ethers.<span class="fn">Wallet</span>(process.env.OPERATOR_PRIVATE_KEY, provider);
-<span class="kw">const</span> svr     = <span class="kw">new</span> ethers.<span class="fn">Contract</span>(
-  <span class="str">'0x41De2D6D55318e197a00E8f5B496eA2790e23E6c'</span>,
-  [<span class="str">'function faucet(uint256 amount) external'</span>],
-  signer
-);
-<span class="kw">await</span> svr.<span class="fn">faucet</span>(ethers.<span class="fn">parseEther</span>(<span class="str">'1000'</span>)); <span class="cm">// Mints 1,000 SVR to your wallet</span></code></pre>
+<span class="kw">const</span> signer   = <span class="kw">new</span> ethers.<span class="fn">Wallet</span>(process.env.OPERATOR_PRIVATE_KEY, provider);</code></pre>
           </div>
         </div>
 
@@ -138,8 +132,8 @@ console.log(agent.did);
             <pre><code><span class="kw">import</span> { <span class="fn">registerAgent</span>, <span class="fn">depositStake</span> } <span class="kw">from</span> <span class="str">'@sigvara/protocol-sdk'</span>;
 
 <span class="kw">const</span> IDENTITY_ADDRESS = <span class="str">'0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd'</span>;
-<span class="kw">const</span> STAKING_ADDRESS  = <span class="str">'0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B'</span>;
-<span class="kw">const</span> minStake = ethers.<span class="fn">parseEther</span>(<span class="str">'1000'</span>); <span class="cm">// minimumStake on testnet</span>
+<span class="kw">const</span> STAKING_ADDRESS  = <span class="str">'0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3'</span>;
+<span class="kw">const</span> minStake = ethers.<span class="fn">parseUnits</span>(<span class="str">'5'</span>, <span class="num">6</span>); <span class="cm">// minimumStake on testnet: 5 USDC</span>
 
 <span class="cm">// agentSigner proves control of the agent address. Often the same wallet as the
 // operator; when it is not, pass { signature } and sign with its key separately.</span>

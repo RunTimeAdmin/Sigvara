@@ -68,10 +68,10 @@ The documents below are written by hand and are the authority on intent, trade-o
 > `node scripts/record-implementations.mjs --check` fails if the file and the chain
 > disagree.
 >
-> **The testnet runs this repository's contracts as of `8f5e34a`, with older role administrators.**
+> **The testnet runs this repository's contracts as of `8f5e34a` (staking, the oracle bond and the reader as of `f3e69fe`), with older role administrators.**
 > The four proxies were upgraded in place on 26 October 2026 with `script/Upgrade.s.sol`, to the
 > contracts at `fdce1a7`, the staking proxy again on 28 October 2026, to `f89b3b9`, and on
-> 2 November 2026, to `25c2d59`, and the oracle bond proxy later that day, to `76bbc97`, and the reputation proxy on 4 November 2026, to `f35cbc6`. `SigvaraReader` was deployed the same day at `7e461f4`. On 5 November 2026 the reputation and oracle bond proxies moved to `dcad617`, and on 10 November 2026 to `44ff8e8`, and the reputation proxy on 15 November 2026 to `a101f07`, and the identity and reputation proxies on 16 November 2026 to `949cc17`. Staking's changes since `25c2d59` waited for the slash drill to end (the proxy ran the `44ff8e8` build for 397 blocks on 10 November by mistake and was rolled back), and on 24 November 2026 the staking proxy moved to `4e8c56b`, with a new `SigvaraReader` deployed the same day. On 7 December 2026 the identity and reputation proxies moved to `8f5e34a`. `--check` confirms the file matches the chain. A contract change merged after it is not on the testnet until the next upgrade. The guardian pause, admin-ruled disputes with a veto, a lapse and a bound on late upholds,
+> 2 November 2026, to `25c2d59`, and the oracle bond proxy later that day, to `76bbc97`, and the reputation proxy on 4 November 2026, to `f35cbc6`. `SigvaraReader` was deployed the same day at `7e461f4`. On 5 November 2026 the reputation and oracle bond proxies moved to `dcad617`, and on 10 November 2026 to `44ff8e8`, and the reputation proxy on 15 November 2026 to `a101f07`, and the identity and reputation proxies on 16 November 2026 to `949cc17`. Staking's changes since `25c2d59` waited for the slash drill to end (the proxy ran the `44ff8e8` build for 397 blocks on 10 November by mistake and was rolled back), and on 24 November 2026 the staking proxy moved to `4e8c56b`, with a new `SigvaraReader` deployed the same day. On 7 December 2026 the identity and reputation proxies moved to `8f5e34a`. On 12 December 2026 staking and the oracle bond were redeployed with USDC as their token (new proxies, built from `f3e69fe`), with a new `SigvaraReader`, and the earlier ones were retired. `--check` confirms the file matches the chain. A contract change merged after it is not on the testnet until the next upgrade. The guardian pause, admin-ruled disputes with a veto, a lapse and a bound on late upholds,
 > launch floors and ceilings, operator signers, the reporter check at slash execution, a
 > withdrawal's claim time fixed when it is queued, an oracle operator's exit time fixed when it starts to leave, the refusal of evidence the admin rejected, a score's age counted from its proposal, a stranded score that can be discarded, an empty bond deposit refused,
 > and a slash that pays the committee nothing are live. An upgrade does not rewrite role administrators, so the proxies keep what the
@@ -90,14 +90,14 @@ source is [`deployments/5042002.json`](../deployments/5042002.json); the table b
 |---|---|
 | `SigvaraIdentity` | `0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd` |
 | `SigvaraReputation` | `0x6603C96275e85F724Cdf74666b399365e4cA29ed` |
-| `SigvaraStaking` | `0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B` |
-| `SVRToken` (testnet faucet token, **not** the SVR of [docs/token.md](token.md)) | `0x41De2D6D55318e197a00E8f5B496eA2790e23E6c` |
-| `SigvaraOracleBond` | `0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171` |
-| `SigvaraReader` (one read for a contract that gates on an agent's standing, not a registry) | `0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17` |
+| `SigvaraStaking` | `0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3` |
+| `SVRToken` (testnet faucet token of the retired contracts, **not** the SVR of [docs/token.md](token.md)) | `0x41De2D6D55318e197a00E8f5B496eA2790e23E6c` |
+| `SigvaraOracleBond` | `0xEd927B469a4082348bA436FC24Ec962A47f216a5` |
+| `SigvaraReader` (one read for a contract that gates on an agent's standing, not a registry) | `0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1` |
 
-Every contract above, the implementation behind each proxy, and `SigvaraValidator` (`0x66A2F051C32CD897082840fe3bae59Df3833c263`, which answers ERC-8004 validation requests) is source-verified on the [Arc explorer](https://explorer.testnet.arc.io) and reproduced byte for byte by a build of the commit tagged `arc-testnet-2026-12-07` (the staking implementation by a build of its own recorded commit, `4e8c56b`). To check it yourself: `git checkout arc-testnet-2026-12-07`, then `sh scripts/fetch-deps.sh && forge build && node scripts/check-bytecode.mjs` ([how](arc.md#verifying-the-deployed-code)).
+Every contract above, the implementation behind each proxy, and `SigvaraValidator` (`0x66A2F051C32CD897082840fe3bae59Df3833c263`, which answers ERC-8004 validation requests) is source-verified on the [Arc explorer](https://explorer.testnet.arc.io) and reproduced byte for byte by a build of the commit tagged `arc-testnet-2026-12-12`. To check it yourself: `git checkout arc-testnet-2026-12-12`, then `sh scripts/fetch-deps.sh && forge build && node scripts/check-bytecode.mjs` ([how](arc.md#verifying-the-deployed-code)).
 
-Testnet assets have no economic value. The bond token above is a faucet ERC-20 that exists so the staking path can be exercised; it is unrelated to the mainnet SVR.
+Testnet assets have no economic value. Since 12 December 2026 the staking and bond contracts above hold USDC (minimum stake 5 USDC, operator bond 50 USDC). The earlier staking (`0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B`), bond (`0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171`) and reader (`0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`) are retired but still deployed, and keep their SVR stakes and history. The faucet token is unrelated to the mainnet SVR.
 
 ---
 
@@ -417,7 +417,7 @@ sequenceDiagram
 Every proposal commits to the evidence behind it. `evidenceRoots(didHash)` holds a
 Merkle root over the payments the oracle counted; the oracle serves the leaves from
 `GET /evidence/:didHash`, unauthenticated at
-[`oracle.sigvara.xyz`](https://oracle.sigvara.xyz/evidence/0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19),
+[`oracle.sigvara.xyz`](https://oracle.sigvara.xyz/evidence/0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557),
 and anyone can re-verify each payment against the chain,
 rebuild the root and compare — locally or through `verifyEvidence(didHash, leaf, proof)`.
 This makes a quietly dropped or invented payment detectable. It does not prove the

@@ -17,8 +17,9 @@
 
   var IDENTITY   = "0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd";
   var REPUTATION = "0x6603C96275e85F724Cdf74666b399365e4cA29ed";
-  var STAKING    = "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B";
-  var SVR        = "0x41De2D6D55318e197a00E8f5B496eA2790e23E6c";
+  var STAKING    = "0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3";
+  // The stake token: USDC through its ERC-20 interface (6 decimals; the native balance has 18).
+  var USDC       = "0x3600000000000000000000000000000000000000";
 
   // 4-byte selectors, precomputed with `cast sig` and re-checked against src/*.sol by
   // scripts/check-docs.mjs. A contract change that alters one of these fails the build
@@ -26,10 +27,8 @@
   var SEL = {
     identities: "0x81638e9b", getTotalScore: "0x2522be94", getPendingScore: "0x56cf76e7",
     getStake: "0xe765c122", minimumStake: "0xec5ffac2",
-    balanceOf: "0x70a08231", lastFaucetUse: "0xeee96fef",
+    balanceOf: "0x70a08231",
   };
-
-  var FAUCET_COOLDOWN = 86400;     // SVRToken.FAUCET_COOLDOWN, in seconds
 
   var $ = function (id) { return document.getElementById(id); };
   var strip = function (h) { return String(h).indexOf("0x") === 0 ? String(h).slice(2) : String(h); };
@@ -90,6 +89,13 @@
     var frac = (v % 1000000000000000000n) / 10000000000000000n;
     return whole.toLocaleString("en-US") + "." + String(frac).padStart(2, "0");
   }
+  // The same for a 6-decimal USDC amount, as the stake and the token's balance are.
+  function usdc(raw) {
+    var v = BigInt(raw || "0x0");
+    var whole = v / 1000000n;
+    var frac = (v % 1000000n) / 10000n;
+    return whole.toLocaleString("en-US") + "." + String(frac).padStart(2, "0");
+  }
 
   // `label` overrides the default wording for states where "your turn" would be a lie,
   // such as a proposed score sitting out its challenge window with nothing for the
@@ -128,8 +134,7 @@
 
     var out = await rpcBatch([
       { method: "eth_getBalance", params: [addr, "latest"] },
-      { to: SVR,        data: SEL.balanceOf       + pad32(addr) },
-      { to: SVR,        data: SEL.lastFaucetUse   + pad32(addr) },
+      { to: USDC,       data: SEL.balanceOf       + pad32(addr) },
       { to: IDENTITY,   data: SEL.identities      + pad32(did) },
       { to: STAKING,    data: SEL.getStake        + pad32(did) },
       { to: STAKING,    data: SEL.minimumStake },
@@ -140,12 +145,11 @@
 
     var gasRaw = out[0];
     var svrRaw = out[1];
-    var lastFaucet = Number(BigInt(out[2]));
-    var ident = out[3];
-    var stake = BigInt(out[4]);
-    var minStake = BigInt(out[5]);
-    var score = Number(BigInt(out[6]));
-    var pending = out[7];
+    var ident = out[2];
+    var stake = BigInt(out[3]);
+    var minStake = BigInt(out[4]);
+    var score = Number(BigInt(out[5]));
+    var pending = out[6];
 
     // Index matches SigvaraIdentity.AgentStatus.
     var registeredAt = BigInt(word(ident, 4));
@@ -167,13 +171,11 @@
       funder = operator;
       var more = await rpcBatch([
         { method: "eth_getBalance", params: [funder, "latest"] },
-        { to: SVR, data: SEL.balanceOf     + pad32(funder) },
-        { to: SVR, data: SEL.lastFaucetUse + pad32(funder) },
+        { to: USDC, data: SEL.balanceOf    + pad32(funder) },
       ]);
       if (seq !== checkSeq) return;
       gasRaw = more[0];
       svrRaw = more[1];
-      lastFaucet = Number(BigInt(more[2]));
     }
     var gas = BigInt(gasRaw);
     var svrBal = BigInt(svrRaw);
@@ -182,8 +184,8 @@
     $("cardDid").textContent = did.slice(0, 18) + "…" + did.slice(-6);
     $("cardOperator").textContent = registered ? operator.slice(0, 10) + "…" + operator.slice(-6) : "—";
     $("cardGas").textContent = tokens(gasRaw) + " USDC";
-    $("cardSvr").textContent = tokens(svrRaw) + " SVR";
-    $("cardStake").textContent = tokens(out[4]) + " / " + tokens(out[5]) + " SVR";
+    $("cardSvr").textContent = usdc(svrRaw) + " USDC";
+    $("cardStake").textContent = usdc(out[3]) + " / " + usdc(out[4]) + " USDC";
     $("cardScore").textContent = registered ? score + " / 100" : "—";
     $("cardStatus").textContent = registered ? statusStr : "None";
     $("cardStatus").setAttribute("data-s", registered && statusNum < 3 ? statusStr : "None");
@@ -193,20 +195,15 @@
     else if (registered) setStep(1, "done", "already spent - " + whose + " now holds " + tokens(gasRaw) + " USDC");
     else setStep(1, "active", warn("0 USDC") + " - nothing can be sent yet");
 
-    // 2 - bond tokens.
-    var nowSec = Math.floor(Date.now() / 1000);
-    var faucetReady = lastFaucet === 0 || nowSec >= lastFaucet + FAUCET_COOLDOWN;
+    // 2 - bond tokens: the stake is USDC, the same faucet as the gas.
     if (minStake > 0n && stake >= minStake) {
-      setStep(2, "done", "already bonded - " + whose + " holds " + tokens(svrRaw) + " SVR spare");
+      setStep(2, "done", "already bonded - " + whose + " holds " + usdc(svrRaw) + " USDC spare");
     } else if (minStake > 0n && svrBal >= minStake) {
-      setStep(2, "done", ok(tokens(svrRaw) + " SVR") + " on " + whose + " - enough to bond");
+      setStep(2, "done", ok(usdc(svrRaw) + " USDC") + " on " + whose + " - enough to bond");
     } else if (gas === 0n && !registered) {
       setStep(2, "locked", "needs gas first");
-    } else if (faucetReady) {
-      setStep(2, "active", tokens(svrRaw) + " SVR on " + whose + ". Faucet is " + ok("ready") + ".");
     } else {
-      var when = new Date((lastFaucet + FAUCET_COOLDOWN) * 1000).toISOString().replace("T", " ").slice(0, 16);
-      setStep(2, "active", tokens(svrRaw) + " SVR on " + whose + ". Faucet again after " + warn(when + " UTC") + ".");
+      setStep(2, "active", usdc(svrRaw) + " USDC on " + whose + ", and the minimum bond is " + usdc(out[4]) + " USDC.");
     }
 
     // 3 - registration.
@@ -224,9 +221,9 @@
     if (!registered) {
       setStep(4, "locked", "register first");
     } else if (minStake > 0n && stake >= minStake) {
-      setStep(4, "done", ok(tokens(out[4]) + " SVR bonded") + ", minimum is " + tokens(out[5]));
+      setStep(4, "done", ok(usdc(out[3]) + " USDC bonded") + ", minimum is " + usdc(out[4]));
     } else {
-      setStep(4, "active", warn(tokens(out[4]) + " SVR bonded") + ", minimum is " + tokens(out[5]));
+      setStep(4, "active", warn(usdc(out[3]) + " USDC bonded") + ", minimum is " + usdc(out[4]));
     }
 
     // 5 - score.

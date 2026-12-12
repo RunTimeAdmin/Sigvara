@@ -169,8 +169,8 @@ function start(host, data) {
       m.position.y = y + h / 2;
       group.add(m);
       target(m, d.tx
-        ? `Deposited <b>${X.esc(X.fmtSvr(d.amount))}</b><br>${X.esc(X.fmtWhen(d.time))}<br>Click to open the transaction.`
-        : `Bond <b>${X.esc(X.fmtSvr(op.bond))}</b>`,
+        ? `Deposited <b>${X.esc(X.fmtUsdc(d.amount))}</b><br>${X.esc(X.fmtWhen(d.time))}<br>Click to open the transaction.`
+        : `Bond <b>${X.esc(X.fmtUsdc(op.bond))}</b>`,
       d.tx ? `${X.EXPLORER}/tx/${d.tx}` : null);
       y += h;
     });
@@ -210,7 +210,7 @@ function start(host, data) {
     const top = (y + BODY.h + 0.07) * size;
     const health = op.name ? data.health[op.name] : null;
     const title = op.name ? `${op.name} oracle` : X.short(op.address);
-    const el = addLabel(`<b>${X.esc(title)}</b><span>bond ${X.esc(X.fmtSvr(op.bond))}</span><span class="op-next"></span>`, 
+    const el = addLabel(`<b>${X.esc(title)}</b><span>bond ${X.esc(X.fmtUsdc(op.bond))}</span><span class="op-next"></span>`, 
       // On a narrow screen the names would run into the lines and each other: they go on the floor in front.
       narrow ? new THREE.Vector3(x, 0, z + 1.25 * size) : new THREE.Vector3(x, top + 0.62, z), `${on ? "" : "off"} ${narrow ? "under" : ""}`);
     const next = el.querySelector(".op-next");
@@ -234,7 +234,7 @@ function start(host, data) {
 
     const tipHtml = () => {
       const lines = [`<span class="sim-tip-addr">${X.esc(X.short(op.address))}</span>${op.name ? ` the ${X.esc(op.name)} oracle` : ""}`,
-        `${X.esc(X.BOND_STATUS[op.status] ?? "?")}, bond <b>${X.esc(X.fmtSvr(op.bond))}</b>`,
+        `${X.esc(X.BOND_STATUS[op.status] ?? "?")}, bond <b>${X.esc(X.fmtUsdc(op.bond))}</b>`,
         `signs with ${op.signer ? X.esc(X.short(op.signer)) : "the operator address itself"}`];
       if (health) {
         lines.push(`runs ${/^[0-9a-f]{40}$/.test(health.commit || "") ? X.esc(health.commit.slice(0, 7)) : "an unknown commit"}${health.epochMs ? `, one epoch every ${minutes(health.epochMs)} min` : ""}`);
@@ -297,7 +297,7 @@ function start(host, data) {
   }
 
   const active = ops.filter((o) => o.status === 2).length;
-  hud.innerHTML = `<b>${active} active operator${active === 1 ? "" : "s"}</b><span>bond to be active: ${X.esc(X.fmtSvr(data.bondAmount))}</span>`
+  hud.innerHTML = `<b>${active} active operator${active === 1 ? "" : "s"}</b><span>bond to be active: ${X.esc(X.fmtUsdc(data.bondAmount))}</span>`
     + (data.divergenceTotal === null ? "<span>disagreements not read</span>"
       : data.divergenceTotal ? `<span>${data.divergenceTotal} disagreement${data.divergenceTotal === 1 ? "" : "s"} recorded</span>` : "");
 

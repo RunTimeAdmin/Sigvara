@@ -25,7 +25,7 @@ const nameOf = (op) => X.OPERATORS[op.address] || (op.signer && X.OPERATORS[op.s
 async function load() {
   setCard("operatorsCard", X.READING_HISTORY);
   const [history, primary, checker, divergence] = await Promise.allSettled([
-    X.contractLogs(X.ORACLE_BOND, X.BOND_EVENTS),
+    X.contractLogs([X.OLD_ORACLE_BOND, X.ORACLE_BOND], X.BOND_EVENTS),
     X.getJson(`${X.PRIMARY}/health`),
     X.getJson(`${X.CHECKER}/health`),
     X.getJson(`${X.CHECKER}/divergence`),
@@ -78,7 +78,7 @@ function publish({ ops, bondAmount }, logs, health, disagreed) {
   window.SigvaraOperatorsData = {
     ops: ops.map((o) => Object.assign(o, { name: nameOf(o) })),
     bondAmount,
-    deposits: logs.filter((l) => l.name === "BondDeposited" && l.data.length >= 66)
+    deposits: logs.filter((l) => l.name === "BondDeposited" && l.data.length >= 66 && X.same(l.contract, X.ORACLE_BOND))
       .map((l) => ({ operator: X.topicAddr(l.topics[1]), amount: BigInt(X.word(l.data, 0)), time: l.time, tx: l.tx })),
     health: { primary: healthOf(health.primary), checker: healthOf(health.checker) },
     // null when the checker's list could not be read: the room says so rather than drawing none.
@@ -92,7 +92,8 @@ async function renderOperators(history, health) {
   if (history.status === "rejected") {
     return setCard("operatorsCard", X.failed("the bond contract's history from the explorer", history.reason) + healthList(health));
   }
-  const addresses = [...new Set(history.value.logs.map((l) => X.topicAddr(l.topics[1])))].filter(X.isAddr);
+  // The table is the current bond contract's, in USDC. Bonds in the retired SVR contract are in the history below.
+  const addresses = [...new Set(history.value.logs.filter((l) => X.same(l.contract, X.ORACLE_BOND)).map((l) => X.topicAddr(l.topics[1])))].filter(X.isAddr);
   if (!addresses.length) {
     // A history the chain could not fill in can read as none, so its notes are said here too.
     return setCard("operatorsCard", "<p>No operator has bonded yet.</p>"
@@ -126,7 +127,7 @@ async function renderOperators(history, health) {
   });
   ops.sort((a, b) => b.status - a.status || (b.bond > a.bond ? 1 : b.bond < a.bond ? -1 : 0));
   const active = ops.filter((o) => o.status === 2).length;
-  let html = `<p><b>${plural(active, "active operator")}</b> of ${plural(ops.length, "address", "addresses")} that ever bonded. An operator is active while its bond is at least <b>${X.esc(X.fmtSvr(bondAmount))}</b>.`
+  let html = `<p><b>${plural(active, "active operator")}</b> of ${plural(ops.length, "address", "addresses")} that ever bonded. An operator is active while its bond is at least <b>${X.esc(X.fmtUsdc(bondAmount))}</b>.`
     + " Both operators named below are run by the Sigvara team, so they are two machines, not two independent parties. Independence is what a second operator is for, and it is not here yet.</p>";
   html += `<div class="ex-scroll"><table class="ex-table"><thead><tr><th>Operator</th><th>Status</th><th>Bond</th><th>Signs with</th><th>Last proposal</th></tr></thead><tbody>`;
   for (const o of ops) {
@@ -134,7 +135,7 @@ async function renderOperators(history, health) {
     html += `<tr>
       <td>${X.addrLink(o.address)}${name ? `<div class="ex-note">the ${X.esc(name)} oracle</div>` : ""}</td>
       <td>${X.esc(X.BOND_STATUS[o.status] ?? "?")}${o.status === 3 && o.unbondingAt ? `<div class="ex-note">since ${X.esc(X.fmtWhen(o.unbondingAt))}</div>` : ""}</td>
-      <td class="num">${X.esc(X.fmtSvr(o.bond))}</td>
+      <td class="num">${X.esc(X.fmtUsdc(o.bond))}</td>
       <td>${o.signer ? X.addrLink(o.signer) : '<span class="ex-note">the operator address itself</span>'}</td>
       <td data-proposal="${o.address}"><span class="ex-note">reading the chain…</span></td>
     </tr>`;
@@ -265,11 +266,11 @@ function renderHistory(history) {
   const what = (l) => {
     const w = words(l);
     switch (l.name) {
-      case "BondDeposited": return `deposited ${X.esc(X.fmtSvr(w[0]))}, bond now ${X.esc(X.fmtSvr(w[1]))}`;
+      case "BondDeposited": return `deposited ${X.esc(X.fmtHeld(l.contract, w[0]))}, bond now ${X.esc(X.fmtHeld(l.contract, w[1]))}`;
       case "OperatorAdmitted": return "admitted by the admin";
-      case "OperatorSlashed": return `<span class="pill-err">slashed ${X.esc(X.fmtSvr(w[0]))}</span>, ${X.esc(X.fmtSvr(w[1]))} left${w[2] ? ", demoted" : ""}`;
+      case "OperatorSlashed": return `<span class="pill-err">slashed ${X.esc(X.fmtHeld(l.contract, w[0]))}</span>, ${X.esc(X.fmtHeld(l.contract, w[1]))} left${w[2] ? ", demoted" : ""}`;
       case "UnbondInitiated": return `started unbonding, claimable ${X.esc(X.fmtWhen(Number(w[0])))}`;
-      case "BondWithdrawn": return `withdrew ${X.esc(X.fmtSvr(w[0]))}`;
+      case "BondWithdrawn": return `withdrew ${X.esc(X.fmtHeld(l.contract, w[0]))}`;
       case "OperatorRemoved": return "removed by the admin";
       case "SignerSet": return `signs with ${X.addrLink(X.topicAddr(l.topics[2]))}`;
       case "SignerCleared": return `stopped signing with ${X.addrLink(X.topicAddr(l.topics[2]))}`;

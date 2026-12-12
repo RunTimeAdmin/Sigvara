@@ -9,3 +9,6 @@ e994a50d63843808158c600784e5eccde641b6ad:test/DeployScripts.t.sol:generic-api-ke
 5a8acda262df3aa9cc7ca5d6371c1aacc48d7d23:deployments/5042002.json:generic-api-key:1
 643eee63b2b05768fe21591d76892d74021c6cf4:deployments/5042002.json:generic-api-key:7
 e5a67054e55d0b789c6246b73f4b9e05a23b1a7e:docs/quickstart.md:generic-api-key:31
+# The SVR token address under a "token" key in an unmerged branch commit, since replaced by a reference.
+422cfed432ea7bf3ccbb81cb004ab64cb25af016:deployments/5042002.json:generic-api-key:124
+422cfed432ea7bf3ccbb81cb004ab64cb25af016:deployments/5042002.json:generic-api-key:172

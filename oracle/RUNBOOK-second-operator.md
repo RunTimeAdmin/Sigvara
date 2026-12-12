@@ -24,15 +24,15 @@ Read step 10 before you start step 3.
 > at mode 600 (`chmod 600 .env`): it holds the signing key.
 ## Addresses and parameters
 
-Arc testnet, chain ID `5042002`. All read off chain on 20 September 2026.
+Arc testnet, chain ID `5042002`. The bond contract, token and amount are those since 12 December 2026; the other rows were read off chain on 20 September 2026.
 
 | | |
 |---|---|
 | `SigvaraReputation` | `0x6603C96275e85F724Cdf74666b399365e4cA29ed` |
-| `SigvaraOracleBond` | `0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171` |
+| `SigvaraOracleBond` | `0xEd927B469a4082348bA436FC24Ec962A47f216a5` |
 | `SigvaraIdentity` | `0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd` |
-| SVR token | `0x41De2D6D55318e197a00E8f5B496eA2790e23E6c` |
-| `bondAmount()` | 25,000 SVR (`25000e18`) |
+| Bond token (USDC) | `0x3600000000000000000000000000000000000000` |
+| `bondAmount()` | 50 USDC (`50000000`) |
 | `unbondingPeriod()` | 604800 s (7 days) |
 | `challengeWindow()` | 21600 s (6 hours) |
 | `activeCount()` before this runbook | 1 (still 1 as of 20 Sep 2026; the primary `0x6352B8FF…` is bonded at exactly 25,000 and Active) |
@@ -42,7 +42,7 @@ Arc testnet, chain ID `5042002`. All read off chain on 20 September 2026.
 Re-read them before acting rather than trusting this table:
 
 ```bash
-cast call 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 "bondAmount()(uint256)" --rpc-url https://rpc.testnet.arc.io
+cast call 0xEd927B469a4082348bA436FC24Ec962A47f216a5 "bondAmount()(uint256)" --rpc-url https://rpc.testnet.arc.io
 ```
 
 ## Before you start
@@ -160,10 +160,10 @@ cast call 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 "bondAmount()(uint256)" --r
   curl -s -X POST $RPC -H 'content-type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"eth_getLogs","params":[{"fromBlock":"0x...","toBlock":"0x...","address":"<IDENTITY>"}]}'
   ```
-- **25,000 SVR**, plus USDC for gas. USDC is the native gas token on Arc. The figure
-  sits above the faucet's daily reach on purpose: `SVRToken.faucet()` mints at most
-  10,000 per address per day, so the previous 1,000 was a tenth of one free claim and
-  bonded nothing. Two and a half days of claims, or one call from a funded wallet.
+- **50 USDC**, plus USDC for gas. USDC is both the bond token and the native gas token on
+  Arc. Since 12 December 2026 the bond is USDC; the earlier 25,000 SVR figure was sized
+  against the testnet faucet (`SVRToken.faucet()` mints at most 10,000 per address per day),
+  and those retired contracts still hold the old bonds.
 - **Access to the `DEFAULT_ADMIN_ROLE` wallet**, for steps 4 and 5. If that is a
   multisig, those two steps are proposals, not transactions, and this runbook stalls
   until they are executed.
@@ -274,19 +274,19 @@ cast balance <CHECKER_ADDRESS> --rpc-url <CHECKER_RPC>
 checker wallet:
 
 ```bash
-cast send 0x41De2D6D55318e197a00E8f5B496eA2790e23E6c \
-  "approve(address,uint256)" 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 25000000000000000000000 \
+cast send 0x3600000000000000000000000000000000000000 \
+  "approve(address,uint256)" 0xEd927B469a4082348bA436FC24Ec962A47f216a5 50000000 \
   --rpc-url <CHECKER_RPC> --private-key <CHECKER_KEY>
 
-cast send 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 \
-  "depositBond(uint256)" 25000000000000000000000 \
+cast send 0xEd927B469a4082348bA436FC24Ec962A47f216a5 \
+  "depositBond(uint256)" 50000000 \
   --rpc-url <CHECKER_RPC> --private-key <CHECKER_KEY>
 ```
 
 Confirm the status is `Bonded` (enum: `0 None, 1 Bonded, 2 Active, 3 Exiting`):
 
 ```bash
-cast call 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 \
+cast call 0xEd927B469a4082348bA436FC24Ec962A47f216a5 \
   "operators(address)(uint256,uint8,uint256)" <CHECKER_ADDRESS> --rpc-url https://rpc.testnet.arc.io
 ```
 
@@ -304,7 +304,7 @@ it makes every proposal it left pending as that operator's signer finalizable ag
 grant it again in step 5.
 
 ```bash
-cast send 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 \
+cast send 0xEd927B469a4082348bA436FC24Ec962A47f216a5 \
   "admit(address)" <CHECKER_ADDRESS> \
   --rpc-url https://rpc.testnet.arc.io --private-key <ADMIN_KEY>
 ```
@@ -312,8 +312,8 @@ cast send 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 \
 Verify, and check the set actually grew:
 
 ```bash
-cast call 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 "isActiveOperator(address)(bool)" <CHECKER_ADDRESS> --rpc-url https://rpc.testnet.arc.io   # true
-cast call 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 "activeCount()(uint256)" --rpc-url https://rpc.testnet.arc.io                             # 2
+cast call 0xEd927B469a4082348bA436FC24Ec962A47f216a5 "isActiveOperator(address)(bool)" <CHECKER_ADDRESS> --rpc-url https://rpc.testnet.arc.io   # true
+cast call 0xEd927B469a4082348bA436FC24Ec962A47f216a5 "activeCount()(uint256)" --rpc-url https://rpc.testnet.arc.io                             # 2
 ```
 
 ## 5. Grant `ORACLE_ROLE`
@@ -338,7 +338,7 @@ does nothing, and the failure is invisible until the primary is already down.
 **If the bond is owned by another key.** The bond can belong to a cold key or a Safe, with the
 key on this host named as its signer. Then the owner makes the `depositBond` call in step 3, and
 once the operator is admitted it calls `setSigner(<CHECKER_ADDRESS>)` on `SigvaraOracleBond`. The
-grant above is unchanged and goes to the signer. The host's wallet needs gas and no SVR, and
+grant above is unchanged and goes to the signer. The host's wallet needs gas and no bond token, and
 `isActiveOperator(<CHECKER_ADDRESS>)` reads true, so the checker logs `bonded operator check
 passed` at startup. `clearSigner()` from the owner revokes it in one transaction. See
 `docs/arc.md`, section 4b. `setSigner` is on the Arc testnet bond registry since its upgrade to `main`, so
@@ -678,15 +678,15 @@ the checker cannot reject anything itself; it can only make the disagreement leg
 
 ```bash
 docker compose -f docker-compose.checker.vps.yml down
-cast send 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 "initiateUnbond()" \
+cast send 0xEd927B469a4082348bA436FC24Ec962A47f216a5 "initiateUnbond()" \
   --rpc-url <CHECKER_RPC> --private-key <CHECKER_KEY>
 # 7 days later:
-cast send 0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171 "withdrawBond()" \
+cast send 0xEd927B469a4082348bA436FC24Ec962A47f216a5 "withdrawBond()" \
   --rpc-url <CHECKER_RPC> --private-key <CHECKER_KEY>
 ```
 
 Stopping the container is enough to stop it writing. Unbonding is only needed to get the
-25,000 SVR back, and the bond stays slashable for the whole cooldown.
+50 USDC back, and the bond stays slashable for the whole cooldown.
 
 Governance can also force this with `removeOperator(address)` from
 `DEFAULT_ADMIN_ROLE`, and should revoke `ORACLE_ROLE` at the same time. Revoking the

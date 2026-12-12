@@ -9,7 +9,7 @@ agent, see the [quickstart](quickstart.md). For how the score is built, see the
 ```solidity
 import {ISigvaraReader} from "sigvara/src/interfaces/ISigvara.sol";
 
-ISigvaraReader sigvara = ISigvaraReader(READER); // on Arc testnet, 0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17
+ISigvaraReader sigvara = ISigvaraReader(READER); // on Arc testnet, 0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1
 
 require(sigvara.isTrusted(agent, 40), "agent not in good standing");
 ```
@@ -60,7 +60,7 @@ move, though the code behind them does.
 
 It does not ask for more stake than that minimum. If a job is worth more than you would trust the minimum
 stake for, `isTrusted(agent, minScore, minBond)` adds a floor of your own, in the stake token's
-units: USDC's 6 decimals on mainnet, the faucet token's 18 on testnet ([what the stake is for](token.md#why-the-stake-and-the-bond-are-in-usdc)). A `minBond` under the current minimum still needs the minimum, and an amount queued for
+units: USDC's 6 decimals on mainnet and on the current testnet contracts ([what the stake is for](token.md#why-the-stake-and-the-bond-are-in-usdc)). A `minBond` under the current minimum still needs the minimum, and an amount queued for
 withdrawal does not count toward it. The status is stored, so an agent that was Active when
 governance raised `minimumStake` stays Active until something else changes its status;
 the second check is what makes `isTrusted` false for it until it tops up, and the oracle
@@ -270,7 +270,7 @@ So people can see the rules and not only the result:
 `SigvaraReader` has no proxy, no roles and nothing to initialize. Its constructor takes the
 identity, reputation and staking proxy addresses and keeps them as immutables. Nothing in the
 protocol reads from it, so deploying or replacing one carries no protocol risk. Arc testnet
-already has one, at `0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`. To point at different registries, deploy another.
+already has one, at `0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1`. To point at different registries, deploy another.
 
 ```bash
 DEPLOYER_PRIVATE_KEY=... IDENTITY_ADDRESS=... REPUTATION_ADDRESS=... STAKING_ADDRESS=... \

@@ -42,8 +42,13 @@ contract SlashDrillAdversarialForkTest is Test {
     uint256 bond;
     uint256 window;
 
+    /// The last block before the stake moved to USDC (operations runbook section 10). The
+    /// move revoked the committee role on this SVR staking contract and pointed the identity
+    /// registry's stake view at the USDC contract, so later blocks lack the wiring rehearsed here.
+    uint256 constant FORK_BLOCK = 76_939_445;
+
     function setUp() public {
-        vm.createSelectFork(vm.rpcUrl("arc_testnet"));
+        vm.createSelectFork(vm.rpcUrl("arc_testnet"), FORK_BLOCK);
         assertTrue(STAKING.hasRole(STAKING.SLASHING_COMMITTEE_ROLE(), COMMITTEE), "committee role moved");
         assertTrue(STAKING.hasRole(STAKING.DEFAULT_ADMIN_ROLE(), ADMIN), "admin role moved");
 

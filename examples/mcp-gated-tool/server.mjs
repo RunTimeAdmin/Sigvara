@@ -49,7 +49,7 @@ const gate = new SigvaraGate({
   addresses: {
     identity:   '0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd',
     reputation: '0x6603C96275e85F724Cdf74666b399365e4cA29ed',
-    staking:    '0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B',
+    staking:    '0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3',
   },
   threshold: THRESHOLD,
   // Signed into every challenge. A response given to this server cannot be replayed at

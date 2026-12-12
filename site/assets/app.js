@@ -9,7 +9,12 @@ const EXPLORER = "https://explorer.testnet.arc.io";
 const IDENTITY   = "0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd";
 const REPUTATION = "0x6603C96275e85F724Cdf74666b399365e4cA29ed";
 const SVR        = "0x41De2D6D55318e197a00E8f5B496eA2790e23E6c";
-const STAKING    = "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B";
+const STAKING    = "0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3";
+// The staking contract holds USDC (its svrToken getter, named for the token it held first), so stakes
+// and unbonds approve and format in USDC's 6 decimals, apart from the fee token below.
+const STAKE_TOKEN    = "0x3600000000000000000000000000000000000000";
+const STAKE_SYMBOL   = "USDC";
+const STAKE_DECIMALS = 6n;
 // SigvaraEpochFees is not part of this deploy, so there is no registry to read.
 // Pointing at 0x0 is worse than useless: eth_call returns empty and BigInt throws,
 // which would abort the whole lookup. Everything fee-related is switched off.
@@ -112,18 +117,20 @@ const encAddr = (a) => pad32(a);
 const encUint = (n) => pad32(n.toString(16));
 const word = (data, i) => "0x" + strip(data).slice(i * 64, (i + 1) * 64);
 
-function parseUnits(s) {
+function parseUnits(s, decimals = tokenDecimals) {
   s = s.trim();
-  const d = Number(tokenDecimals);
+  const d = Number(decimals);
   if (!new RegExp(`^\\d+(\\.\\d{1,${d}})?$`).test(s)) throw new Error("bad amount");
   const [i, f = ""] = s.split(".");
-  return BigInt(i) * 10n ** tokenDecimals + BigInt(f.padEnd(d, "0"));
+  return BigInt(i) * 10n ** decimals + BigInt(f.padEnd(d, "0"));
 }
-function formatUnits(v) {
-  const d = Number(tokenDecimals);
-  const i = v / 10n ** tokenDecimals, f = (v % 10n ** tokenDecimals).toString().padStart(d, "0").slice(0, 4).replace(/0+$/, "");
+function formatUnits(v, decimals = tokenDecimals) {
+  const d = Number(decimals);
+  const i = v / 10n ** decimals, f = (v % 10n ** decimals).toString().padStart(d, "0").slice(0, 4).replace(/0+$/, "");
   return f ? `${i}.${f}` : i.toString();
 }
+const parseStake = (s) => parseUnits(s, STAKE_DECIMALS);
+const formatStake = (v) => formatUnits(v, STAKE_DECIMALS);
 function decodeString(hex) {
   const data = strip(hex);
   const len = Number(BigInt("0x" + data.slice(64, 128)));
@@ -599,14 +606,14 @@ function renderStake({ ident, stakeRaw, minStakeRaw, pendWRaw, slashRaw, unbondR
   setButtons(...STAKE_BUTTONS);
 
   $("stakeAmt").innerHTML = !registered ? "&mdash;"
-    : `${formatUnits(staked)} ${esc(tokenSymbol)} ` + (staked >= minStake
+    : `${formatStake(staked)} ${STAKE_SYMBOL} ` + (staked >= minStake
         ? '<span class="pill-ok">at minimum</span>'
         : '<span class="pill-warn">below minimum, not scoreable</span>');
-  $("stakeMin").textContent = `${formatUnits(minStake)} ${tokenSymbol}`;
+  $("stakeMin").textContent = `${formatStake(minStake)} ${STAKE_SYMBOL}`;
 
   if (pendAmt > 0n) {
     const left = claimAt - now;
-    $("stakeUnbond").innerHTML = `${formatUnits(pendAmt)} ${esc(tokenSymbol)} queued &mdash; ` + (left > 0
+    $("stakeUnbond").innerHTML = `${formatStake(pendAmt)} ${STAKE_SYMBOL} queued &mdash; ` + (left > 0
       ? `<span class="pill-warn">claimable in ${esc(fmtDuration(left))}</span>`
       : '<span class="pill-ok">claimable now</span>');
   } else {
@@ -644,7 +651,7 @@ function renderStake({ ident, stakeRaw, minStakeRaw, pendWRaw, slashRaw, unbondR
   else if (!isOperator)       { note = `Only the operator wallet <code>${esc(operator.slice(0, 10))}…</code> can bond or withdraw for this agent.`; why = "not operator"; }
   else if (frozen)            { note = `A slash proposal is <b>${esc(SLASH_STATES[slashState])}</b>. The bond is frozen until it resolves &mdash; withdrawing is blocked, topping up is not.`; }
   else if (statusNum === 1 && staked >= minStake) { note = "Suspended. It is still scored, but anyone who checks status will refuse it until you reactivate it."; }
-  else if (staked < minStake) { note = `Bond at least ${formatUnits(minStake - staked)} more ${esc(tokenSymbol)} to make this agent scoreable${statusNum === 1 ? ", then reactivate it: a Suspended agent does not reactivate by itself" : ""}.`; }
+  else if (staked < minStake) { note = `Bond at least ${formatStake(minStake - staked)} more ${STAKE_SYMBOL} to make this agent scoreable${statusNum === 1 ? ", then reactivate it: a Suspended agent does not reactivate by itself" : ""}.`; }
   else                        { note = "Bonded and scoreable."; }
   $("stakeNote").innerHTML = frozen ? `<span class="pill-err">${note}</span>` : note;
 
@@ -677,13 +684,13 @@ const forAgent = (agent) => `${agent.slice(0, 6)}…${agent.slice(-4)}`;
 async function bondStake() {
   try {
     const { did, agent, from } = await target();
-    const amt = parseUnits($("stakeAmount").value);
-    const allowance = BigInt(await rpcRead(tokenAddr, SEL.allowance + encAddr(from) + encAddr(STAKING)));
+    const amt = parseStake($("stakeAmount").value);
+    const allowance = BigInt(await rpcRead(STAKE_TOKEN, SEL.allowance + encAddr(from) + encAddr(STAKING)));
     if (allowance < amt) {
-      logLine(`approving ${formatUnits(amt)} ${esc(tokenSymbol)} for the staking contract…`);
-      await sendTx(tokenAddr, SEL.approve + encAddr(STAKING) + encUint(amt), from);
+      logLine(`approving ${formatStake(amt)} ${STAKE_SYMBOL} for the staking contract…`);
+      await sendTx(STAKE_TOKEN, SEL.approve + encAddr(STAKING) + encUint(amt), from);
     }
-    logLine(`bonding ${formatUnits(amt)} ${esc(tokenSymbol)} to ${forAgent(agent)}…`);
+    logLine(`bonding ${formatStake(amt)} ${STAKE_SYMBOL} to ${forAgent(agent)}…`);
     await sendTx(STAKING, SEL.depositStake + pad32(did) + encUint(amt), from);
     await Promise.all([lookup(), refreshSvrBalance()]);
   } catch (e) { logLine(`<span class="pill-err">${esc(e.message)}</span>`); }
@@ -692,11 +699,11 @@ async function bondStake() {
 async function beginUnbond() {
   try {
     const { did, agent, from } = await target();
-    const amt = parseUnits($("stakeAmount").value);
+    const amt = parseStake($("stakeAmount").value);
     // Said before the wallet opens, not after. The tokens are locked for the unbonding
     // period once this is sent: it is the least reversible thing the page can do.
     if (stakeCtx && amt > stakeCtx.staked) {
-      logLine(`<span class="pill-err">${formatUnits(stakeCtx.staked)} ${esc(tokenSymbol)} is bonded; that is more than can be unbonded.</span>`);
+      logLine(`<span class="pill-err">${formatStake(stakeCtx.staked)} ${STAKE_SYMBOL} is bonded; that is more than can be unbonded.</span>`);
       return;
     }
     if (stakeCtx && stakeCtx.staked - amt < stakeCtx.minStake) {
@@ -704,12 +711,12 @@ async function beginUnbond() {
         // The contract refuses this for an Active agent (InsufficientStake), on the September
         // build as well as main. Saying so here saves a wallet prompt that can only revert.
         const room = stakeCtx.staked > stakeCtx.minStake ? stakeCtx.staked - stakeCtx.minStake : 0n;
-        logLine(`<span class="pill-err">An active agent cannot unbond below the minimum. At most ${formatUnits(room)} ${esc(tokenSymbol)} can come out while it is Active; to take out more, suspend the agent first.</span>`);
+        logLine(`<span class="pill-err">An active agent cannot unbond below the minimum. At most ${formatStake(room)} ${STAKE_SYMBOL} can come out while it is Active; to take out more, suspend the agent first.</span>`);
         return;
       }
       logLine('<span class="pill-warn">this takes the bond below the minimum, so the agent cannot be reactivated until it is bonded back to the minimum</span>');
     }
-    logLine(`starting unbonding of ${formatUnits(amt)} ${esc(tokenSymbol)} from ${forAgent(agent)}…`);
+    logLine(`starting unbonding of ${formatStake(amt)} ${STAKE_SYMBOL} from ${forAgent(agent)}…`);
     await sendTx(STAKING, SEL.initiateWithdrawal + pad32(did) + encUint(amt), from);
     await lookup();
   } catch (e) { logLine(`<span class="pill-err">${esc(e.message)}</span>`); }
@@ -752,7 +759,7 @@ async function refreshProceeds() {
   try {
     const owed = BigInt(await rpcRead(STAKING, SEL.claimable + encAddr(a)));
     if (a !== account) return; // read for an account no longer connected
-    $("proceeds").textContent = `${formatUnits(owed)} ${tokenSymbol}`;
+    $("proceeds").textContent = `${formatStake(owed)} ${STAKE_SYMBOL}`;
     setButtons("proceedsBtn");
     $("proceedsBtn").disabled = owed === 0n;
   } catch (e) { if (a === account) $("proceeds").textContent = "unavailable"; }

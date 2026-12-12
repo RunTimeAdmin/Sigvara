@@ -31,7 +31,7 @@ contracts take the bond token by address at initialization. On Arc the obvious
 "established asset" is USDC itself, and the ERC-20 interface to the native
 balance was confirmed usable on testnet on 21 September 2026 (see the checklist at the
 end of this page for the address and decimals). Mainnet staking and the bond registry hold it
-([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)); testnet still uses the faucet `SVRToken`.
+([ADR 0015](adr/0015-agent-stake-in-usdc.md), [ADR 0016](adr/0016-operator-bond-in-usdc.md)); testnet moved to USDC on 12 December 2026, and the earlier contracts there, which hold the faucet `SVRToken`, are retired.
 
 **Fee estimation.** Arc is EIP-1559 style in practice, but if `forge script`
 fails at the fee-estimation step, retry with `--legacy`.
@@ -39,7 +39,7 @@ fails at the fee-estimation step, retry with `--legacy`.
 **Explorer verification.** Every Arc testnet contract, each proxy and the implementation
 behind it, is source-verified on [explorer.testnet.arc.io](https://explorer.testnet.arc.io), and
 each is reproduced byte for byte by a build of the commit `deployments/5042002.json` names
-(`bytecode.reproducedAt`, tagged `arc-testnet-2026-12-07`, or the implementation's own `reproducedAt`). See [Verifying the deployed code](#verifying-the-deployed-code)
+(`bytecode.reproducedAt`, tagged `arc-testnet-2026-12-12`, or the implementation's own `reproducedAt`). See [Verifying the deployed code](#verifying-the-deployed-code)
 below. Do not add `[etherscan]` entries for `5042` / `5042002` to `foundry.toml` until Foundry
 ships chain metadata for Arc; unknown chain IDs break `forge script`.
 
@@ -256,7 +256,7 @@ $env:SIGVARA_RPC_URL            = "https://rpc.testnet.arc.io"
 $env:SIGVARA_CHAIN_ID           = "5042002"
 $env:SIGVARA_IDENTITY_ADDRESS   = "0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd"
 $env:SIGVARA_REPUTATION_ADDRESS = "0x6603C96275e85F724Cdf74666b399365e4cA29ed"
-$env:SIGVARA_STAKING_ADDRESS    = "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B"
+$env:SIGVARA_STAKING_ADDRESS    = "0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3"
 $env:SIGVARA_OPERATOR_PRIVATE_KEY = "0x..."
 
 npx vitest run test/integration.test.ts
@@ -270,7 +270,7 @@ export SIGVARA_RPC_URL=https://rpc.testnet.arc.io
 export SIGVARA_CHAIN_ID=5042002
 export SIGVARA_IDENTITY_ADDRESS=0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd
 export SIGVARA_REPUTATION_ADDRESS=0x6603C96275e85F724Cdf74666b399365e4cA29ed
-export SIGVARA_STAKING_ADDRESS=0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B
+export SIGVARA_STAKING_ADDRESS=0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3
 export SIGVARA_OPERATOR_PRIVATE_KEY=0x...
 
 npx vitest run test/integration.test.ts
@@ -702,12 +702,12 @@ cast storage <proxy> 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505
 Anyone can check that the code on chain is this repository's, without trusting the explorer:
 
 ```bash
-git checkout arc-testnet-2026-12-07
+git checkout arc-testnet-2026-12-12
 sh scripts/fetch-deps.sh && forge build
 node scripts/check-bytecode.mjs
 ```
 
-`check-bytecode.mjs` reads each proxy, the implementation it runs, the SVR token, the reader (`0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17`) and the validator (`0x66A2F051C32CD897082840fe3bae59Df3833c263`) from the
+`check-bytecode.mjs` reads each proxy, the implementation it runs, the SVR token, the reader (`0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1`) and the validator (`0x66A2F051C32CD897082840fe3bae59Df3833c263`) from the
 chain, blanks the immutables (a UUPS implementation stores its own address in one), and compares
 the rest with the build, byte for byte, source metadata included. On 7 December 2026, after the
 identity and reputation upgrades, ten matched the build of `8f5e34a`, tagged `arc-testnet-2026-12-07`. The eleventh, the staking implementation, runs the same code, but its metadata covers `SigvaraIdentity.sol`, which `8f5e34a` changed, so the check reports it as an expected difference: it matches the build of its own `reproducedAt`, `4e8c56b`, byte for byte. Build in an ordinary checkout: a `lib/` that is a symlink or
@@ -745,8 +745,8 @@ them are in [token.md](token.md#mainnet-parameters):
 
 | Parameter | Testnet | Mainnet | Share of supply |
 |---|---|---|---|
-| `bondAmount` | 25,000 SVR | 1,000 USDC | n/a |
-| `minimumStake` | 1,000 SVR | 5 USDC | n/a |
+| `bondAmount` | 50 USDC | 1,000 USDC | n/a |
+| `minimumStake` | 5 USDC | 5 USDC | n/a |
 
 `SigvaraEpochFees` is not part of the mainnet launch. It has never been deployed, its fee would
 be zero, and it is left out of the first audit too (see

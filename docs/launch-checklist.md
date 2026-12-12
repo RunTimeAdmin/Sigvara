@@ -8,7 +8,7 @@ As of 7 December 2026. The SVR token is on Arc mainnet; the registries and the o
 [runbook](operations-runbook.md). There has been no external audit, and nobody outside the team gates on a score yet.
 
 **Done recently.**
-- On 7 December, identity and reputation on testnet moved to `8f5e34a`, which makes reading a zero score and refusing a duplicate registration cheaper. Every deployed contract now runs that build's code, and [arc.md](arc.md) names the build each one matches byte for byte.
+- On 7 December, identity and reputation on testnet moved to `8f5e34a`, which makes reading a zero score and refusing a duplicate registration cheaper. Every deployed contract now runs that build's code, and [arc.md](arc.md) names the build each one matches byte for byte. On 12 December, staking, the oracle bond and the reader were redeployed with USDC as their token, built from `f3e69fe`, and the earlier ones were retired.
 - On 1 December, [ADR 0015](adr/0015-agent-stake-in-usdc.md) and [ADR 0016](adr/0016-operator-bond-in-usdc.md) put the agent stake and the oracle bond on Arc mainnet in
   USDC: 5 USDC and 1,000 USDC, and the deploy scripts refuse anything else there. The deployment was
   [rehearsed on Arc testnet](usdc-rehearsal.md) the same day, and all 30 checks passed.

@@ -3,10 +3,11 @@
   "deployer": "0x18CBcE50390f5f6ebe4E20Fc17833F25c8D94811",
   "identity": "0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd",
   "reputation": "0x6603C96275e85F724Cdf74666b399365e4cA29ed",
-  "staking": "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B",
+  "staking": "0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3",
   "svrToken": "0x41De2D6D55318e197a00E8f5B496eA2790e23E6c",
-  "oracleBond": "0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171",
-  "reader": "0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17",
+  "stakeToken": "0x3600000000000000000000000000000000000000",
+  "oracleBond": "0xEd927B469a4082348bA436FC24Ec962A47f216a5",
+  "reader": "0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1",
   "validator": "0x66A2F051C32CD897082840fe3bae59Df3833c263",
   "wallets": {
     "primary oracle": {
@@ -104,6 +105,25 @@
       "reproducedAt": "8f5e34a"
     },
     "staking": {
+      "current": "0x1AfE6dB5047A684762D886b221aCE00Bcd646282",
+      "history": [],
+      "recordedAt": "2026-12-12T12:16:19.325Z",
+      "reproducedAt": "f3e69fe"
+    },
+    "oracleBond": {
+      "current": "0x9203F2F9e9254440fC2A417232DE29f14473C3F7",
+      "history": [],
+      "recordedAt": "2026-12-12T12:16:19.325Z",
+      "reproducedAt": "f3e69fe"
+    }
+  },
+  "retired": {
+    "note": "Contracts the registries no longer use. On 12 December 2026 Arc testnet moved the agent stake and the operator bond to USDC (ADR 0015 step 4, ADR 0016 step 5; operations runbook section 10). Each token is fixed at initialize, so each move is a new proxy. The old ones stay deployed and keep what was bonded in them.",
+    "staking": {
+      "proxy": "0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B",
+      "token": "svrToken",
+      "retiredAt": "2026-12-12",
+      "note": "the SVR staking contract: the identity registry's stake view moved to the USDC staking contract in block 76939473, and its STAKING_CORE_ROLE and committee role were revoked in the same broadcast",
       "current": "0xa62c6e05E1Cf989bE83046bEfE27e7dC0Bc4C01A",
       "history": [
         {
@@ -148,6 +168,10 @@
       "reproducedAt": "4e8c56b"
     },
     "oracleBond": {
+      "proxy": "0x3c9c12F27DDCa7048840eE3fbF0CAa1C547D8171",
+      "token": "svrToken",
+      "retiredAt": "2026-12-12",
+      "note": "the SVR operator bond: the reputation registry's operatorBond moved to the USDC bond in block 76933907, once both operators were bonded and admitted there",
       "current": "0x19224cdf56203aeA1fe627100A46930bc2B39FbB",
       "history": [
         {
@@ -187,12 +211,17 @@
       ],
       "recordedAt": "2026-11-10T14:21:43.061Z",
       "reproducedAt": "44ff8e8"
+    },
+    "reader": {
+      "address": "0x99B15D0a2cdaf8610D3fBa6C7c0ed2D48b34fa17",
+      "retiredAt": "2026-12-12",
+      "note": "the Reader for the SVR staking contract; a Reader's registries are fixed at construction"
     }
   },
   "bytecode": {
     "note": "Every contract here, each implementation, each proxy, the SVR token, the reader and the validator, is reproduced byte for byte (immutables aside) by building reproducedAt, or the implementation's own reproducedAt where it records one; scripts/check-bytecode.mjs checks it. The tag marks the commit that records this. All are verified on the Arc explorer.",
-    "reproducedAt": "8f5e34a",
-    "tag": "arc-testnet-2026-12-07",
-    "checkedAt": "2026-12-07"
+    "reproducedAt": "f3e69fe",
+    "tag": "arc-testnet-2026-12-12",
+    "checkedAt": "2026-12-12"
   }
 }
