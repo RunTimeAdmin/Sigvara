@@ -90,11 +90,11 @@ Confirm custody **before** step 1. Filing and `cancelSlash` both need that key, 
 proposal you cannot cancel leaves the agent suspended with its bond frozen until the
 deadline, after which anyone can execute it.
 
-**Do not target the demo agent.** `0x8414ce0b…` is the agent the site, the on-ramp and the
-whitepaper all point at, with a live score and a public evidence root. Slashing it
-zeroes that score permanently. `Slashed` is terminal: the agent cannot be topped back up
-or restored. The fork test targets it because a fork is disposable; the live drill must
-not.
+**Do not target a demo agent.** `0xb015ce41…` is the agent the site, the on-ramp and the
+whitepaper point at since 12 December 2026, and `0x8414ce0b…` was before it. Both have a
+score and a public evidence root, and slashing either zeroes that score permanently.
+`Slashed` is terminal: the agent cannot be topped back up or restored. The fork test
+targets `0x8414ce0b…` because a fork is disposable; the live drill must not.
 
 **Register a throwaway instead.** This is not optional and it is not a detail: as of
 20 September 2026 the live deployment has had exactly **one** `AgentRegistered` event in
@@ -200,8 +200,8 @@ Confirm the target is real and distinct before filing anything against it:
 ```bash
 cast call $STAKING "getStake(bytes32)(uint256)" $DID --rpc-url arc_testnet     # 1000e18
 cast call $IDENTITY "identities(bytes32)" $DID --rpc-url arc_testnet           # status 0 = Active
-test "$DID" != "0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19" \
-  && echo "OK: not the demo agent" || echo "STOP: this is the demo agent"
+case "$DID" in 0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19|0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557)
+  echo "STOP: this is a demo agent" ;; *) echo "OK: not a demo agent" ;; esac
 ```
 
 ## The sequence

@@ -51,9 +51,9 @@
   // holds no role; the agents it bonds exist to be slashed at, so they are marked as Sigvara's.
   const DRILL_OPERATOR = "0x11bbb7764D215c7Ab2E7c677283E226D599ce956";
   // Agents the repository itself says are Sigvara's own, by didHash, so no page passes them off as
-  // outside demand. The demo agent is named in docs/slash-drill.md and docs/divergence-log.md.
+  // outside demand. The first demo agent is named in docs/slash-drill.md and docs/divergence-log.md.
   const KNOWN_AGENTS = {
-    "0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19": "Sigvara's demo agent",
+    "0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19": "Sigvara's first demo agent",
   };
   // The two ORACLE_ROLE holders, read from RoleGranted on the reputation proxy on 1 Nov 2026
   // (none revoked). Both are run by the Sigvara team. Used to name them; any other address is

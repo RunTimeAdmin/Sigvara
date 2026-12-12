@@ -6,8 +6,8 @@
   const Did = window.SigvaraDid;
   // From deployments/5042002.json; scripts/check-docs.mjs checks it.
   const READER = "0xE7FA0d55f5792E9E552419aFA374dE2FB2Eef0A1";
-  // Sigvara's demo agent, named in docs/slash-drill.md and docs/divergence-log.md.
-  const AGENT = "0xCc52Cd92963f8A86d04dB29a4810d1e01D193910";
+  // Sigvara's demo agent since 12 December 2026, a simulation agent named in docs/slash-drill.md.
+  const AGENT = "0x9d7181C8676fd40E4B31510dC0E573A0C0C2fa11";
   const MIN_SCORE = 40;
   const MIN_BOND = 5n * 10n ** 6n;
 

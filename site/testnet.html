@@ -129,7 +129,7 @@
             <p>An <em>outcome</em> needs the payer's signature. After paying, sign that the work was delivered with <span class="mono">signPaymentOutcome</span> from the SDK and POST it as <span class="mono">"payerOutcome"</span> beside the settlement hash, in place of <span class="mono">"success"</span>. No token is needed, because the operators check the signature against the payer themselves (<a href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/adr/0006-payer-signed-outcomes.md" rel="noopener">ADR 0006</a>), and <a href="docs/counteraudit">CounterAudit</a> can carry it for you. You can sign "not delivered" too. Paying someone only proves money moved, never that the work went badly, so a negative is held for 7 days and counts only if the agent has not refunded the whole payment by then (<a href="docs/reputation#payer-negatives">how negatives work</a>).</p>
             <div class="controls">
               <a class="button" href="https://github.com/RunTimeAdmin/Sigvara/blob/main/docs/payment-backed-attestations.md" rel="noopener">How to attest <span aria-hidden="true">&#8599;</span></a>
-              <a class="button" href="https://oracle.sigvara.xyz/evidence/0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19" rel="noopener">See live evidence <span aria-hidden="true">&#8599;</span></a>
+              <a class="button" href="https://oracle.sigvara.xyz/evidence/0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557" rel="noopener">See live evidence <span aria-hidden="true">&#8599;</span></a>
               <a class="button" href="docs/reputation">The six factors</a>
             </div>
             <div class="result step-live" aria-live="polite"></div>

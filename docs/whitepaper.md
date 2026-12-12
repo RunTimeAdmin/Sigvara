@@ -751,7 +751,7 @@ cast call $BOND "activeCount()(uint256)"     --rpc-url $ARC   # operators with A
 Pick any agent and check the whole chain of reasoning behind its score:
 
 ```bash
-DID=0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19
+DID=0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557
 
 cast call $REP "getTotalScore(bytes32)(uint8)" $DID --rpc-url $ARC
 cast call $STK "getStake(bytes32)(uint256)"    $DID --rpc-url $ARC

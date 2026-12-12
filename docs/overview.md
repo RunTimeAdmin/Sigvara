@@ -417,7 +417,7 @@ sequenceDiagram
 Every proposal commits to the evidence behind it. `evidenceRoots(didHash)` holds a
 Merkle root over the payments the oracle counted; the oracle serves the leaves from
 `GET /evidence/:didHash`, unauthenticated at
-[`oracle.sigvara.xyz`](https://oracle.sigvara.xyz/evidence/0x8414ce0bf4f1e1695193623e0a656a9439e356f8bed0b8bf249b179fe77c7e19),
+[`oracle.sigvara.xyz`](https://oracle.sigvara.xyz/evidence/0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557),
 and anyone can re-verify each payment against the chain,
 rebuild the root and compare — locally or through `verifyEvidence(didHash, leaf, proof)`.
 This makes a quietly dropped or invented payment detectable. It does not prove the

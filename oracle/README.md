@@ -656,7 +656,7 @@ The embeddable score badge. Takes an **agent address**, not a didHash, because i
 meant to be pasted into a README by someone holding the former and nothing else:
 
 ```
-https://oracle.sigvara.xyz/badge/0xCc52Cd92963f8A86d04dB29a4810d1e01D193910.svg
+https://oracle.sigvara.xyz/badge/0x9d7181C8676fd40E4B31510dC0E573A0C0C2fa11.svg
 ```
 
 ```markdown
