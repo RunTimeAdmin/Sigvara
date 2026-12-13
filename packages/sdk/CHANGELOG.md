@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0-alpha.25
+
+### Fixed: `sigvara-mcp` read stakes from the retired Arc testnet staking contract
+
+On 12 December 2026 the Arc testnet stake moved to USDC, on a new staking contract at
+`0xf608922C76Ba5a93CE2B233310cE8DcE23A359C3`. The Arc testnet default in `sigvara-mcp` still named the earlier one,
+`0xA69d62B2a6774D21A2c15d5d83b27277eD31d35B`, so `sigvara_check_agent` and `sigvara_stake` could report an agent
+holding the minimum stake when it had not staked again in USDC, and report no stake for one that had. The default is
+now the new contract, and `SIGVARA_STAKING` still overrides it. The README gives the current `SigvaraReader`
+address, and says `minBond` counts in the stake token's base units (6 decimals for USDC).
+
+### Changed: `ws` 8.23 or later in the SDK's own install
+
+ethers 6.17.0 pins `ws` at 8.21.0, below the first release that bounds automatic pong replies. The SDK's
+`overrides` hold it at 8.23.0 or later for the SDK's own builds and tests. npm applies an override only at the root
+of an install, so a project that installs the SDK gets the `ws` that ethers names unless it sets the same override.
+The SDK opens no WebSocket.
+
 ## 1.0.0-alpha.24
 
 ### Added: asking for and reading Sigvara's answer in the ERC-8004 Validation Registry
