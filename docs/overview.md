@@ -39,7 +39,6 @@ The documents below are written by hand and are the authority on intent, trade-o
 | [Payment-backed attestations](payment-backed-attestations.md) | Developers — how an attestation is tied to a settled payment, and the decay, diversity and evidence-root rules around it |
 | [Testnet simulation](simulation.md) | Everyone: the labelled, simulated agent economy that exercises the protocol on Arc testnet, and why none of it is outside demand |
 | [Lineage](lineage.md) | Everyone — the Robinhood Chain testnet run this protocol came from (addresses, oracle activity, what changed) |
-| [Security & Mainnet Readiness Review](SECURITY_AND_MAINNET_READINESS_REVIEW.md) | Everyone — a point-in-time review dated 17 Sep 2026: conditional no-go for mainnet, with the blockers named |
 | [Governance and emergency powers](adr/0005-governance-and-emergency-powers.md) | Everyone: who can do what in an emergency and who can stop whom, with the decisions behind the role split, the guardian pause and the launch floors |
 | [Authorisation matrix](authorisation-matrix.md) | Reviewers: every function that changes state, who may call it, what it requires and what it changes, checked against the code in CI |
 | [Architecture decision records](adr) | Reviewers: why the ERC-8004 identity layer, accepted analyzer findings, evidence intake, operator custody, governance, payer-signed outcomes and the committee's share of a slash were decided the way they were |
@@ -703,7 +702,7 @@ The staking and oracle bond contracts of 12 December have the current administra
 Every privileged role on testnet is currently a single EOA, including the slashing
 committee — the 3-of-5 multisig is the mainnet target, not the present state. Moving
 admin to a Safe and upgrade rights to a 48 hour timelock is a named mainnet blocker; see the
-[readiness review](SECURITY_AND_MAINNET_READINESS_REVIEW.md).
+[launch checklist](launch-checklist.md).
 
 When `SigvaraReputation.operatorBond` is set, `proposeReputation` additionally requires
 the caller to be an admitted, bonded operator in `SigvaraOracleBond`, or the signer one
