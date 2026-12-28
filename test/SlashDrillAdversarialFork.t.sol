@@ -47,8 +47,42 @@ contract SlashDrillAdversarialForkTest is Test {
     /// registry's stake view at the USDC contract, so later blocks lack the wiring rehearsed here.
     uint256 constant FORK_BLOCK = 76_939_445;
 
+    /// Arc testnet's public RPC answers from several nodes, and some no longer keep FORK_BLOCK:
+    /// on 28 December 2026 GitHub's runners got "pruned history unavailable" while this block
+    /// still read fine from elsewhere. So CI runs this suite only when ARC_TESTNET_ARCHIVE_RPC
+    /// names a node that keeps it, and skips it otherwise. Run by hand, it uses that variable or
+    /// the public RPC, and skips if the block cannot be read.
+    string constant FORK_BLOCK_HEX = "0x49600b5";
+    bool internal historyUnavailable;
+
+    modifier needsHistory() {
+        if (historyUnavailable) {
+            emit log("SKIP: the RPC no longer serves FORK_BLOCK; set ARC_TESTNET_ARCHIVE_RPC");
+            vm.skip(true);
+        }
+        _;
+    }
+
+    function _forkAtDrillBlock() internal returns (bool) {
+        assertEq(vm.parseUint(FORK_BLOCK_HEX), FORK_BLOCK, "FORK_BLOCK_HEX out of step");
+        string memory archive = vm.envOr("ARC_TESTNET_ARCHIVE_RPC", string(""));
+        if (bytes(archive).length == 0 && vm.envOr("CI", false)) {
+            historyUnavailable = true;
+            return false;
+        }
+        string memory url = bytes(archive).length > 0 ? archive : vm.rpcUrl("arc_testnet");
+        string memory params = string.concat('["', vm.toString(address(STAKING)), '","', FORK_BLOCK_HEX, '"]');
+        try vm.rpc(url, "eth_getBalance", params) returns (bytes memory) {
+            vm.createSelectFork(url, FORK_BLOCK);
+            return true;
+        } catch {
+            historyUnavailable = true;
+            return false;
+        }
+    }
+
     function setUp() public {
-        vm.createSelectFork(vm.rpcUrl("arc_testnet"), FORK_BLOCK);
+        if (!_forkAtDrillBlock()) return;
         assertTrue(STAKING.hasRole(STAKING.SLASHING_COMMITTEE_ROLE(), COMMITTEE), "committee role moved");
         assertTrue(STAKING.hasRole(STAKING.DEFAULT_ADMIN_ROLE(), ADMIN), "admin role moved");
 
@@ -66,7 +100,7 @@ contract SlashDrillAdversarialForkTest is Test {
         c = _registerAndBond("drill agent C");
     }
 
-    function test_adversarialDrill_inLiveOrder() public {
+    function test_adversarialDrill_inLiveOrder() public needsHistory {
         uint256 day0 = block.timestamp;
 
         // ---- Day 0: file all three. Each agent is suspended at once. ----
@@ -187,7 +221,7 @@ contract SlashDrillAdversarialForkTest is Test {
     /// nobody disputed is executable by anyone, as the protocol intends. A passer-by who settles
     /// it burns three quarters of C's bond and ends the expire path early. Recorded here so the
     /// log can say whether it happened.
-    function test_lapsingProposalIsExecutableUntilItLapses() public {
+    function test_lapsingProposalIsExecutableUntilItLapses() public needsHistory {
         _file(c, "drill C: nobody acts, it lapses");
         SigvaraStaking.SlashProposal memory pc = STAKING.getSlashProposal(c);
         vm.warp(pc.challengeDeadline + 1);

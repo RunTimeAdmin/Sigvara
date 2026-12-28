@@ -49,6 +49,8 @@ jobs:
       - name: Test (ci profile — 5000 fuzz runs)
         env:
           FOUNDRY_PROFILE: ci
+          # Optional. The two slash drill fork suites skip in CI without it.
+          ARC_TESTNET_ARCHIVE_RPC: ${{ secrets.ARC_TESTNET_ARCHIVE_RPC }}
         run: forge test -vvv
 
   sdk:

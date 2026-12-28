@@ -66,8 +66,42 @@ contract SlashDrillForkTest is Test {
     /// registry's stake view at the USDC contract, so later blocks lack the wiring rehearsed here.
     uint256 constant FORK_BLOCK = 76_939_445;
 
+    /// Arc testnet's public RPC answers from several nodes, and some no longer keep FORK_BLOCK:
+    /// on 28 December 2026 GitHub's runners got "pruned history unavailable" while this block
+    /// still read fine from elsewhere. So CI runs this suite only when ARC_TESTNET_ARCHIVE_RPC
+    /// names a node that keeps it, and skips it otherwise. Run by hand, it uses that variable or
+    /// the public RPC, and skips if the block cannot be read.
+    string constant FORK_BLOCK_HEX = "0x49600b5";
+    bool internal historyUnavailable;
+
+    modifier needsHistory() {
+        if (historyUnavailable) {
+            emit log("SKIP: the RPC no longer serves FORK_BLOCK; set ARC_TESTNET_ARCHIVE_RPC");
+            vm.skip(true);
+        }
+        _;
+    }
+
+    function _forkAtDrillBlock() internal returns (bool) {
+        assertEq(vm.parseUint(FORK_BLOCK_HEX), FORK_BLOCK, "FORK_BLOCK_HEX out of step");
+        string memory archive = vm.envOr("ARC_TESTNET_ARCHIVE_RPC", string(""));
+        if (bytes(archive).length == 0 && vm.envOr("CI", false)) {
+            historyUnavailable = true;
+            return false;
+        }
+        string memory url = bytes(archive).length > 0 ? archive : vm.rpcUrl("arc_testnet");
+        string memory params = string.concat('["', vm.toString(address(STAKING)), '","', FORK_BLOCK_HEX, '"]');
+        try vm.rpc(url, "eth_getBalance", params) returns (bytes memory) {
+            vm.createSelectFork(url, FORK_BLOCK);
+            return true;
+        } catch {
+            historyUnavailable = true;
+            return false;
+        }
+    }
+
     function setUp() public {
-        vm.createSelectFork(vm.rpcUrl("arc_testnet"), FORK_BLOCK);
+        if (!_forkAtDrillBlock()) return;
 
         // No role is granted here. COMMITTEE already holds it on the live chain, so the
         // tests below prank the real signer and this assertion is the rehearsal's first
@@ -90,7 +124,7 @@ contract SlashDrillForkTest is Test {
     }
 
     /// The whole path, in the order the live drill runs it.
-    function test_drill_fullPath() public {
+    function test_drill_fullPath() public needsHistory {
         // 1. Before. The agent is live and scored.
         (,,, SigvaraIdentity.AgentStatus statusBefore,) = IDENTITY.identities(DID);
         assertEq(uint8(statusBefore), uint8(SigvaraIdentity.AgentStatus.Active), "not Active to begin with");
@@ -164,7 +198,7 @@ contract SlashDrillForkTest is Test {
     }
 
     /// Disputing freezes the bond. It does not release it, and it does not un-suspend.
-    function test_drill_disputeFreezesRatherThanCancels() public {
+    function test_drill_disputeFreezesRatherThanCancels() public needsHistory {
         vm.prank(COMMITTEE);
         STAKING.initiateSlash(DID, victim, bytes("drill"));
 
@@ -185,7 +219,7 @@ contract SlashDrillForkTest is Test {
 
     /// The admin upholds the dispute, and only once the challenge period is over: it then settles
     /// exactly as an unchallenged slash would. The committee files; it does not rule.
-    function test_drill_disputeUpheld() public {
+    function test_drill_disputeUpheld() public needsHistory {
         vm.prank(COMMITTEE);
         STAKING.initiateSlash(DID, victim, bytes("drill"));
         SigvaraStaking.SlashProposal memory p = STAKING.getSlashProposal(DID);
@@ -212,7 +246,7 @@ contract SlashDrillForkTest is Test {
     /// The admin rejects the proposal: the agent gets its stake and standing back, the committee
     /// has to wait out a challenge period before it files again, and the evidence the admin
     /// rejected is not accepted a second time.
-    function test_drill_disputeRejectedRestoresTheAgent() public {
+    function test_drill_disputeRejectedRestoresTheAgent() public needsHistory {
         vm.prank(COMMITTEE);
         STAKING.initiateSlash(DID, victim, bytes("drill"));
         vm.prank(_operatorOf(DID));
@@ -251,7 +285,7 @@ contract SlashDrillForkTest is Test {
     /// at or above minimumStake, and a full exit requires suspending first. So the most an
     /// operator can move out of reach in one step is the excess above the minimum. It does
     /// not help them, because executeSlash sweeps active AND queued.
-    function test_drill_unbondingAmountIsAlsoSlashed() public {
+    function test_drill_unbondingAmountIsAlsoSlashed() public needsHistory {
         uint256 minStake = STAKING.minimumStake();
         uint256 queued = stakeBefore - minStake;
 
@@ -278,7 +312,7 @@ contract SlashDrillForkTest is Test {
     }
 
     /// The committee cannot pay itself both halves with one signature.
-    function test_drill_reporterCannotBeVictim() public {
+    function test_drill_reporterCannotBeVictim() public needsHistory {
         vm.prank(COMMITTEE);
         vm.expectRevert(abi.encodeWithSelector(SigvaraStaking.VictimIsReporter.selector, COMMITTEE));
         STAKING.initiateSlash(DID, COMMITTEE, bytes("drill"));
