@@ -42,8 +42,8 @@ flowchart LR
 
 ## Where it stands
 
-- Runs on Arc testnet. We run both oracle operators. On Arc mainnet agents will stake USDC and operators will bond it ([ADR 0015](docs/adr/0015-agent-stake-in-usdc.md), [ADR 0016](docs/adr/0016-operator-bond-in-usdc.md)). The deployment has been [rehearsed on testnet](docs/usdc-rehearsal.md).
-- Not audited yet: the [roadmap](docs/roadmap.md#mainnet) puts an external audit before mainnet. To report a problem, see [SECURITY.md](SECURITY.md).
+- Runs on Arc testnet. We run both oracle operators.
+- Not audited. To report a problem, see [SECURITY.md](SECURITY.md).
 - Slashing has been tested live on testnet: [the drill log](docs/slash-drill-log.md).
 
 ## Read more
@@ -56,7 +56,7 @@ flowchart LR
 - [Security](SECURITY.md)
 - [The whitepaper](docs/whitepaper.md)
 - [The protocol in depth](docs/overview.md): contracts, flows, the SDK, testing and access control
-- [Roadmap](docs/roadmap.md), [wiki](https://github.com/RunTimeAdmin/Sigvara/wiki), [status](https://sigvara.xyz/status) and [who builds this](docs/WHO.md)
+- [Wiki](https://github.com/RunTimeAdmin/Sigvara/wiki), [status](https://sigvara.xyz/status) and [who builds this](docs/WHO.md)
 - Looking for the hosted Countersig platform? It is a separate product: [how they differ](docs/overview.md#this-repo-vs-the-countersig-hosted-platform)
 
 SVR token: the only genuine address is `0xc79298521Ae84e7a43d20E71A2B2A1BB540E889B` on Arc mainnet. Details in [docs/token.md](docs/token.md).
