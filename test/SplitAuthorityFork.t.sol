@@ -88,7 +88,7 @@ contract RiggedSingleton {
  * once that one was executed on 3 October.
  *
  *   forge test --match-path test/SplitAuthorityFork.t.sol \
- *     --fork-url https://rpc.testnet.arc.io -vv
+ *     --fork-url https://rpc.drpc.testnet.arc.io -vv
  */
 contract SplitAuthorityForkTest is Test {
     uint256 constant ARC_TESTNET = 5042002;
@@ -144,7 +144,7 @@ contract SplitAuthorityForkTest is Test {
 
     modifier onlyArcFork() {
         if (block.chainid != ARC_TESTNET) {
-            emit log("SKIP: needs --fork-url https://rpc.testnet.arc.io");
+            emit log("SKIP: needs --fork-url https://rpc.drpc.testnet.arc.io");
             vm.skip(true);
         }
         _;
