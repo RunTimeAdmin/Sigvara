@@ -579,7 +579,7 @@ FOUNDRY_PROFILE=ci forge test
 
 ## Testing
 
-Everything below runs offline, with no deployed contracts, except five fork suites. `test/SlashDrillFork.t.sol`, `test/SlashDrillAdversarialFork.t.sol` and `test/SigvaraValidatorFork.t.sol` fork Arc testnet on every run, so they need the `arc_testnet` endpoint in `foundry.toml` to answer. `test/SplitAuthorityFork.t.sol` and `test/MoveStakeFork.t.sol` skip their twelve and nineteen tests unless you pass `--fork-url https://rpc.testnet.arc.io`.
+Everything below runs offline, with no deployed contracts, except five fork suites. `test/SlashDrillFork.t.sol`, `test/SlashDrillAdversarialFork.t.sol` and `test/SigvaraValidatorFork.t.sol` fork Arc testnet on every run. The two slash drills fork at an old block from `rpc.drpc.testnet.arc.io`, which keeps its history, and the validator suite needs the `arc_testnet` endpoint in `foundry.toml` to answer. `test/SplitAuthorityFork.t.sol` and `test/MoveStakeFork.t.sol` skip their twelve and nineteen tests unless you pass `--fork-url https://rpc.drpc.testnet.arc.io`.
 
 | Suite | Count | Command |
 |---|---|---|

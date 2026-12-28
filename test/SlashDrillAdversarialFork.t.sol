@@ -47,8 +47,12 @@ contract SlashDrillAdversarialForkTest is Test {
     /// registry's stake view at the USDC contract, so later blocks lack the wiring rehearsed here.
     uint256 constant FORK_BLOCK = 76_939_445;
 
+    /// FORK_BLOCK is old, and rpc.testnet.arc.io shares calls out among providers, at least one of which
+    /// has dropped its history ("pruned history unavailable"). This one still has it.
+    string constant HISTORY_RPC = "https://rpc.drpc.testnet.arc.io";
+
     function setUp() public {
-        vm.createSelectFork(vm.rpcUrl("arc_testnet"), FORK_BLOCK);
+        vm.createSelectFork(HISTORY_RPC, FORK_BLOCK);
         assertTrue(STAKING.hasRole(STAKING.SLASHING_COMMITTEE_ROLE(), COMMITTEE), "committee role moved");
         assertTrue(STAKING.hasRole(STAKING.DEFAULT_ADMIN_ROLE(), ADMIN), "admin role moved");
 
