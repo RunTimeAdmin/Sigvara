@@ -212,7 +212,8 @@ The cost of that is worth stating rather than discovering. Propagation is gated 
 adoption of ERC-8004 rather than on activity in this protocol, so on a network where no
 agent has linked an external identity both the external and propagation factors are 0
 for everyone, and the reachable ceiling is 70 of 100. A threshold should be set against
-that number, not against 100.
+that number, not against 100. A score under about 60 says little on its own, since a ring
+of wallets paying its own agent reaches 55 ([5.3](#53-what-a-fake-score-costs)).
 
 A new agent ramps rather than starting at zero forever, and a slash resets everything.
 
@@ -533,6 +534,10 @@ Stated because they are true, not because they are solved.
    disclosed rather than hidden, and a second independent operator is the fix.
 8. **`rewardPool` is a plain address.** `distributeFees()` sends the non-burned share
    there, and the onward spend is manual rather than a protocol path.
+9. **The demo agent's payers are ours.** The demo agent shown in the README and at
+   [sigvara.xyz/check](https://sigvara.xyz/check) is run by our testnet simulation, and every
+   wallet that paid it is one we control. Its score is a worked example of the arithmetic,
+   not evidence of outside demand.
 
 ---
 

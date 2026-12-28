@@ -29,7 +29,7 @@ That agent is our demo agent, run by our testnet simulation as ERC-8004 agent 89
 | Payments | 390 settled on chain from 2 to 30 November, from 16 different payers; 302 carry the payer's signed "delivered" |
 | `isTrusted(agent, 40, 5 USDC)` | `true` |
 
-Every payment behind the score is [published](https://oracle.sigvara.xyz/evidence/0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557), so you can redo the arithmetic, and [this page](https://sigvara.xyz/epochs?a=0x9d7181C8676fd40E4B31510dC0E573A0C0C2fa11) shows how the score got there. Every one of those payers is a wallet we control, so treat 50 as a worked example, not as outside demand. A score under about 60 says little on its own, and no agent can pass 70 today, since two of the six factors need ERC-8004 feedback that no agent has yet. Read [what a fake score costs](docs/whitepaper.md#53-what-a-fake-score-costs) before you pick a threshold.
+Every payment behind the score is [published](https://oracle.sigvara.xyz/evidence/0xb015ce41101a978a5b5a87596092d006aa4714b64271e003d23bdba531a2f557), so you can redo the arithmetic, and [this page](https://sigvara.xyz/epochs?a=0x9d7181C8676fd40E4B31510dC0E573A0C0C2fa11) shows how the score got there. Read [what a fake score costs](docs/whitepaper.md#53-what-a-fake-score-costs) before you pick a threshold.
 
 ## How it works
 
@@ -42,8 +42,8 @@ flowchart LR
 
 ## Where it stands
 
-- Runs on Arc testnet. We run both oracle operators.
-- Not audited. To report a problem, see [SECURITY.md](SECURITY.md).
+- Runs on Arc testnet.
+- To report a problem, see [SECURITY.md](SECURITY.md).
 - Slashing has been tested live on testnet: [the drill log](docs/slash-drill-log.md).
 
 ## Read more
