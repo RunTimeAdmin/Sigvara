@@ -2,7 +2,7 @@
 # Node 20 reached end of life on 30 April 2026 and the VPS compose files still run it.
 # To move to a newer base: pull it, read the release notes, then change this line and the
 # comment together.
-FROM node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 ENV NODE_ENV=production
 
