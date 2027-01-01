@@ -177,6 +177,8 @@ footer { padding: 26px 0 34px; border-top: 1px solid var(--line); color: #6d7691
 .net-strip a { color: #b8a5ff; text-decoration: none; }
 .net-strip a:hover { color: #f5f7ff; }
 a:focus-visible, button:focus-visible { outline: 3px solid rgba(111,229,234,.55); outline-offset: 3px; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 10px 16px; border-radius: 8px; background: var(--panel-solid); color: var(--text); font-weight: 600; text-decoration: none; }
+.skip:focus { top: 12px; }
 
 /* Static bar widths on the hero card (formerly inline styles). */
 
