@@ -18,8 +18,8 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/sigvara-card.png" />
   <link rel="apple-touch-icon" href="assets/sigvara-card.png" />
   <link rel="preload" href="assets/fonts/PublicSans-ExtraBold.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="assets/style.css?v=phone1" />
-  <link rel="stylesheet" href="assets/app.css?v=ac69814" />
+  <link rel="stylesheet" href="assets/style.css?v=nav1" />
+  <link rel="stylesheet" href="assets/app.css?v=nav1" />
 
 </head>
 <body>
@@ -40,7 +40,7 @@
   </div>
 </nav>
 
-<div class="app-wrap">
+<main class="app-wrap">
   <h1 class="u-h1-28">Testnet App</h1>
   <p class="netnote">Arc testnet (5042002) ·
     identity <a href="https://explorer.testnet.arc.io/address/0x7e3aFC532eE5d922ab3cc3FFb510c7C8151477Dd" target="_blank" rel="noopener"><code>0x7e3a…77Dd</code></a> ·
@@ -65,7 +65,7 @@
     <h2>Agent Lookup</h2>
     <p class="sub">Any agent address — defaults to your connected wallet.</p>
     <div class="row">
-      <input type="text" id="agentAddr" placeholder="0x… agent address" spellcheck="false" />
+      <input type="text" id="agentAddr" placeholder="0x… agent address" spellcheck="false" aria-label="Agent address" />
       <button class="btn btn-secondary" id="lookupBtn">Look up</button>
     </div>
     <dl class="kv u-hidden" id="agentInfo">
@@ -92,7 +92,7 @@
     <p class="netnote" id="pauseNote"></p>
     <p class="netnote" id="stakeNote">Look up an agent to see its bond.</p>
     <div class="row">
-      <input type="text" id="stakeAmount" placeholder="amount in USDC, e.g. 5" spellcheck="false" />
+      <input type="text" id="stakeAmount" placeholder="amount in USDC, e.g. 5" spellcheck="false" aria-label="Bond amount in USDC" />
       <button class="btn btn-primary" id="bondBtn" disabled>Approve + Bond</button>
       <button class="btn btn-secondary" id="unbondBtn" disabled>Begin unbonding</button>
       <button class="btn btn-ghost" id="claimBtn" disabled>Claim</button>
@@ -108,7 +108,7 @@
     <h2>Deposit / Withdraw</h2>
     <p class="sub">Arc testnet has no fee registry, so scoring is free and deposits and withdrawals are switched off. The faucet below still works.</p>
     <div class="row">
-      <input type="text" id="amount" placeholder="amount, e.g. 100" spellcheck="false" />
+      <input type="text" id="amount" placeholder="amount, e.g. 100" spellcheck="false" aria-label="Deposit or withdrawal amount" />
       <button class="btn btn-primary" id="depositBtn" disabled>Approve + Deposit</button>
       <button class="btn btn-secondary" id="withdrawBtn" disabled>Withdraw</button>
       <button class="btn btn-ghost" id="faucetBtn" disabled>Get test tokens</button>
@@ -120,7 +120,7 @@
     <h2>Activity</h2>
     <div id="log">Ready.</div>
   </div>
-</div>
+</main>
 
 <footer>
   <div class="footer-inner">
@@ -144,6 +144,6 @@
 
 
 
-<script src="assets/app.js?v=usdc1"></script>
+<script src="assets/app.js?v=usdc2"></script>
 </body>
 </html>
