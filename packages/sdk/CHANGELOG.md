@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-alpha.26
 
 ### Fixed: a DID document for an agent that is not registered
 
