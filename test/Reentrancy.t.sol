@@ -87,7 +87,7 @@ contract StakingReentrancyTest is Test, RegistrationHelper {
     bytes32 constant PUB_KEY   = bytes32(uint256(0xdeadbeef));
     uint256 constant MIN_STAKE = 1000e18;
     uint256 constant CHALLENGE = 7 days;
-    uint256 constant UNBONDING = 7 days;
+    uint256 constant UNBONDING = 21 days;
 
     function setUp() public {
         (agentAddr, agentPk) = makeAddrAndKey("agent");

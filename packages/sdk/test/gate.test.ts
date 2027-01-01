@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { id } from 'ethers';
 import { SigvaraGate, atomicNonceStore } from '../src/gate';
@@ -887,6 +888,12 @@ describe('SigvaraGate: only challenges it issued', () => {
         rpcUrl: 'http://unused', addresses: ADDRESSES, threshold: 40, audience: AUDIENCE, challengeSecret: challengeSecret as any,
       }), String(challengeSecret)).toThrow(/challengeSecret/);
     }
+  });
+
+  it('does not print the secret when the gate is logged or serialized', () => {
+    const { gate } = issuing();
+    expect(JSON.stringify(gate)).not.toContain(SECRET);
+    expect(inspect(gate, { depth: null, showHidden: true })).not.toContain(SECRET);
   });
 
   it('a gate with no secret still takes one written elsewhere, as it always has', async () => {

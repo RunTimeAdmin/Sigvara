@@ -258,6 +258,7 @@ contract SigvaraStaking is
         if (challengePeriod_ > MAX_CHALLENGE_PERIOD) revert PeriodTooLong(challengePeriod_, MAX_CHALLENGE_PERIOD);
         if (unbondingPeriod_ < MIN_UNBONDING_PERIOD) revert PeriodTooShort(unbondingPeriod_, MIN_UNBONDING_PERIOD);
         if (unbondingPeriod_ > MAX_UNBONDING_PERIOD) revert PeriodTooLong(unbondingPeriod_, MAX_UNBONDING_PERIOD);
+        if (unbondingPeriod_ <= challengePeriod_) revert PeriodTooShort(unbondingPeriod_, challengePeriod_ + 1);
 
         __AccessControl_init();
 
@@ -292,7 +293,7 @@ contract SigvaraStaking is
      *         the admin makes this call in a second transaction.
      *         Admin-gated because on FRESH deployments version 2 is still unconsumed
      *         after initialize(), and this must not be callable by a stranger.
-     *         Held to the same floor as setUnbondingPeriod, so the one free call a
+     *         Held to the same limits as setUnbondingPeriod, so the one free call a
      *         fresh deployment leaves cannot set a shorter period than the setter would.
      */
     function initializeV2(uint256 unbondingPeriod_)
@@ -302,6 +303,7 @@ contract SigvaraStaking is
     {
         if (unbondingPeriod_ < MIN_UNBONDING_PERIOD) revert PeriodTooShort(unbondingPeriod_, MIN_UNBONDING_PERIOD);
         if (unbondingPeriod_ > MAX_UNBONDING_PERIOD) revert PeriodTooLong(unbondingPeriod_, MAX_UNBONDING_PERIOD);
+        if (unbondingPeriod_ <= challengePeriod) revert PeriodTooShort(unbondingPeriod_, challengePeriod + 1);
         unbondingPeriod = unbondingPeriod_;
         emit UnbondingPeriodUpdated(unbondingPeriod_);
     }

@@ -236,6 +236,11 @@ describe('SigvaraVerifier.buildDidDocument', () => {
     });
   });
 
+  it('refuses an agent that is not registered, whose key reads as zero', async () => {
+    const { v } = verifierWith({ registeredAt: 0n, operator: ethers.ZeroAddress, ed25519PubKey: ethers.ZeroHash });
+    await expect(v.buildDidDocument(DID)).rejects.toThrow(/not registered/);
+  });
+
   it('asks the provider for the chain id when none was configured, once', async () => {
     const { v } = verifierWith({}, null);
     const getNetwork = vi.fn(async () => ({ chainId: 42n }));

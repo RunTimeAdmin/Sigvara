@@ -400,8 +400,13 @@ input[type="text"]:focus { outline: none; border-color: var(--sig-violet); box-s
 }
 @media (max-width: 650px) {
   .container, .nav-inner, .footer-inner { width: min(100% - 30px, 560px); }
-  .nav-links li:not(.nav-keep) { display: none; }
-  .nav-links li.nav-keep { display: list-item; }
+  /* No room beside the logo: the links take a row of their own, which scrolls sideways. */
+  :root { --nav-h: 112px; }
+  .nav-inner { flex-wrap: wrap; align-content: center; gap: 0; }
+  .nav-links { width: 100%; overflow-x: auto; gap: 0; }
+  .nav-links li, .nav-links li.nav-wide { display: block; flex: none; }
+  .nav-links a { display: block; padding: 11px 10px; white-space: nowrap; }
+  .nav-links a:focus-visible { outline-offset: -3px; }
   .logo { font-size: 16px; }
   h1 { font-size: clamp(30px, 10vw, 40px); }
 }

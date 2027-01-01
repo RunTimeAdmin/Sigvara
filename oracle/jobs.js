@@ -51,6 +51,7 @@
  */
 
 const { ethers } = require('ethers');
+const { RpcProvider } = require('./rpc-provider');
 
 /**
  * Event signatures, in one place, spelled out.
@@ -350,7 +351,7 @@ async function scanLogs({ provider, cfg }, fromBlock, toBlock) {
  */
 function makeProvider(cfg) {
   if (!enabled(cfg)) return null;
-  return new ethers.JsonRpcProvider(cfg.rpcUrl);
+  return new RpcProvider(cfg.rpcUrl);
 }
 
 /** Block timestamps for the blocks a set of decoded logs actually lands in. */

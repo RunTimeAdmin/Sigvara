@@ -368,7 +368,7 @@ async function connectWith(c) {
         if (!unknownChain(e)) throw e;
         await p.request({ method: "wallet_addEthereumChain", params: [{
           chainId: CHAIN_HEX, chainName: "Arc Testnet",
-          nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+          nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
           rpcUrls: [RPC], blockExplorerUrls: [EXPLORER],
         }]});
       }
