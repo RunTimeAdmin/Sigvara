@@ -916,15 +916,19 @@ contract SigvaraStakingTest is Test, RegistrationHelper {
         staking.initializeV2(1 days - 1);
     }
 
-    /// The floor itself is accepted, and a refused call did not use the version up.
-    function test_initializeV2_acceptsTheFloor_afterARefusedCall() public {
-        vm.expectRevert(abi.encodeWithSelector(SigvaraStaking.PeriodTooShort.selector, 1 hours, 1 days));
-        vm.prank(admin);
-        staking.initializeV2(1 hours);
-
+    /// The unbonding period stays longer than the challenge period here as in setUnbondingPeriod. One second
+    /// longer is accepted, and a refused call did not use the version up.
+    function test_initializeV2_refusesAnUnbondingPeriodNotLongerThanTheChallengePeriod() public {
+        vm.expectRevert(abi.encodeWithSelector(SigvaraStaking.PeriodTooShort.selector, 1 days, CHALLENGE + 1));
         vm.prank(admin);
         staking.initializeV2(1 days);
-        assertEq(staking.unbondingPeriod(), 1 days);
+        vm.expectRevert(abi.encodeWithSelector(SigvaraStaking.PeriodTooShort.selector, CHALLENGE, CHALLENGE + 1));
+        vm.prank(admin);
+        staking.initializeV2(CHALLENGE);
+
+        vm.prank(admin);
+        staking.initializeV2(CHALLENGE + 1);
+        assertEq(staking.unbondingPeriod(), CHALLENGE + 1);
     }
 
     // -------------------------------------------------------------------------
@@ -963,6 +967,19 @@ contract SigvaraStakingTest is Test, RegistrationHelper {
         );
     }
 
+    /// The setters keep the unbonding period longer than the challenge period, and initialize took the two in
+    /// any order.
+    function test_initialize_refusesAnUnbondingPeriodNotLongerThanTheChallengePeriod() public {
+        _expectStakingInit(
+            MIN_STAKE, CHALLENGE, CHALLENGE,
+            abi.encodeWithSelector(SigvaraStaking.PeriodTooShort.selector, CHALLENGE, CHALLENGE + 1)
+        );
+        _expectStakingInit(
+            MIN_STAKE, CHALLENGE, 1 days,
+            abi.encodeWithSelector(SigvaraStaking.PeriodTooShort.selector, 1 days, CHALLENGE + 1)
+        );
+    }
+
     /// A minimum stake of zero is met by an agent with nothing staked: hasMinimumStake is true
     /// for everyone, so the bond that backs a score and a slash is not there.
     function test_initialize_refusesAZeroMinimumStake() public {
@@ -973,12 +990,12 @@ contract SigvaraStakingTest is Test, RegistrationHelper {
         SigvaraStaking s = SigvaraStaking(address(new ERC1967Proxy(
             address(new SigvaraStaking()),
             abi.encodeCall(SigvaraStaking.initialize, (
-                admin, address(identity), address(rep), address(svr), 1, 3 days, 1 days
+                admin, address(identity), address(rep), address(svr), 1, 3 days, 3 days + 1
             ))
         )));
         assertEq(s.minimumStake(), 1);
         assertEq(s.challengePeriod(), 3 days);
-        assertEq(s.unbondingPeriod(), 1 days);
+        assertEq(s.unbondingPeriod(), 3 days + 1);
     }
 
     // -------------------------------------------------------------------------

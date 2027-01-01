@@ -94,7 +94,7 @@ contract FeeOnTransferTest is Test, RegistrationHelper {
         staking = SigvaraStaking(address(new ERC1967Proxy(
             address(stakingImpl),
             abi.encodeCall(SigvaraStaking.initialize, (
-                admin, address(identity), address(rep), address(token), MIN_STAKE, 7 days, 7 days
+                admin, address(identity), address(rep), address(token), MIN_STAKE, 7 days, 21 days
             ))
         )));
 
