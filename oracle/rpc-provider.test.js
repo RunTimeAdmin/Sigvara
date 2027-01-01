@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { ethers } = require('ethers');
 const { rpcProvider } = require('./rpc-provider');
+const paymentChains = require('./payment-chains');
+const jobs = require('./jobs');
 const chain = require('./chain');
 
 const CHAIN_ID = 5042002;
@@ -19,6 +21,7 @@ const server = http.createServer((req, res) => {
     const calls = [].concat(JSON.parse(body));
     for (const c of calls) asked.push(c.method);
     if (mode === 'silent') return; // never answers
+    if (mode === 'refuse') { res.writeHead(401); return res.end('no'); }
     if (mode === 'throttle') { res.writeHead(429); return res.end('{}'); }
     const answer = (c) => ({
       jsonrpc: '2.0',
@@ -106,4 +109,49 @@ test('a read refused with HTTP 429 is tried on the rate limit\'s schedule', asyn
   }
   assert.equal(isRateLimited(seen), true, `${seen.shortMessage}: read as a rate limit`);
   assert.equal(count('eth_blockNumber'), RATE_LIMIT_ATTEMPTS, 'tried as often as the rate limit allows');
+});
+
+// A payment chain's provider was built apart from the others, and ethers tried its 429s again inside each try.
+test("a payment chain's throttled request is not tried again by the provider either", async () => {
+  const p = paymentChains.providerFor({ rpcUrl: await url, chainId: CHAIN_ID });
+  asked.length = 0;
+  mode = 'throttle';
+  try {
+    await assert.rejects(p.send('eth_blockNumber', []), (err) => err.code === 'SERVER_ERROR');
+  } finally {
+    mode = 'answer';
+  }
+  assert.equal(count('eth_blockNumber'), 1);
+});
+
+// An RPC URL carries its key in the path, ethers quotes the URL in a failed request's message, and index.js logs messages.
+test("a failed request's error does not carry the node's URL", async () => {
+  const keyed = `${await url}/v2/SECRET-KEY`;
+  const providers = {
+    oracle: rpcProvider(keyed, CHAIN_ID, { timeoutMs: 300 }),
+    'payment chain': paymentChains.providerFor({ rpcUrl: keyed, chainId: CHAIN_ID }, 300),
+    jobs: jobs.makeProvider({ registry: someone(9), rpcUrl: keyed }),
+  };
+  const clean = (err) => {
+    for (const text of [err.message, err.shortMessage, err.stack, JSON.stringify(err.info ?? {})]) {
+      assert.ok(!String(text).includes('SECRET-KEY'), text);
+    }
+    return true;
+  };
+  try {
+    for (const [name, p] of Object.entries(providers)) {
+      mode = 'refuse';
+      // jobs' provider asks for the chain first, and ethers would go on asking: its request is sent directly.
+      await assert.rejects(p._send({ id: 1, jsonrpc: '2.0', method: 'eth_blockNumber', params: [] }), (err) => {
+        assert.match(err.message, /401/, name);
+        return clean(err);
+      });
+      if (name === 'jobs') continue;
+      await assert.rejects(p.send('eth_blockNumber', []), clean);
+      mode = 'silent';
+      await assert.rejects(p.send('eth_blockNumber', []), clean);
+    }
+  } finally {
+    mode = 'answer';
+  }
 });

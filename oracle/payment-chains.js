@@ -51,6 +51,7 @@ const net = require('net');
 const zlib = require('zlib');
 const { ethers } = require('ethers');
 const payments = require('./payments');
+const { rpcProvider } = require('./rpc-provider');
 const paymentScan = require('./payment-scan');
 const { spanRefused, readAnswer } = require('./log-spans');
 
@@ -211,10 +212,7 @@ function readConfig(env = process.env, { scoredChainId = null, paymentRequired =
  * scan asks eth_chainId itself each time, because an endpoint can fail over onto another chain.
  */
 function providerFor(chain, timeoutMs = RPC_TIMEOUT_MS) {
-  const request = new ethers.FetchRequest(chain.rpcUrl);
-  request.timeout = timeoutMs;
-  request.getUrlFunc = cappedGetUrl;
-  return new ethers.JsonRpcProvider(request, chain.chainId, { staticNetwork: true });
+  return rpcProvider(chain.rpcUrl, chain.chainId, { timeoutMs, getUrl: cappedGetUrl });
 }
 
 /**
