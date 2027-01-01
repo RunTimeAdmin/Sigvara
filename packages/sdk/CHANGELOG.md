@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: a DID document for an agent that is not registered
+
+`SigvaraVerifier.buildDidDocument` answered for an unregistered agent with a document naming an all-zero key and a
+zero operator. It now throws.
+
+### Fixed: a gate's `challengeSecret` in logs
+
+`SigvaraGate` kept the secret in an ordinary property, so `console.log(gate)` and `JSON.stringify(gate)` printed it.
+
 ## 1.0.0-alpha.25
 
 ### Fixed: `sigvara-mcp` read stakes from the retired Arc testnet staking contract

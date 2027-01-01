@@ -221,7 +221,8 @@ export class SigvaraGate {
   private readonly ttl: number;
   private readonly maxScoreAge: number | undefined;
   private readonly minBond: bigint | undefined;
-  private readonly challengeSecret: string | undefined;
+  /** A # field, not `private`, which only the compiler enforces: logging or serializing a gate would print it. */
+  readonly #challengeSecret: string | undefined;
   /** In-flight nonces, so two concurrent admits in ONE process cannot both pass. */
   private readonly inFlight = new Set<string>();
   readonly threshold: number;
@@ -295,7 +296,7 @@ export class SigvaraGate {
     this.ttl = ttl;
     this.maxScoreAge = maxAge;
     this.minBond = parseMinBond(config.minBond, 'SigvaraGate');
-    this.challengeSecret = config.challengeSecret;
+    this.#challengeSecret = config.challengeSecret;
     this.nonces = config.nonceStore ?? new MemoryNonceStore();
   }
 
@@ -327,7 +328,7 @@ export class SigvaraGate {
 
   /** Issue a challenge for an agent to sign. Hand the whole object back to `admit`. */
   challenge(did: string): Challenge {
-    if (this.challengeSecret === undefined) return generateChallenge(did, this.audience, this.ttl);
+    if (this.#challengeSecret === undefined) return generateChallenge(did, this.audience, this.ttl);
     return generateChallenge(did, this.audience, this.ttl, (timestamp) => {
       const random = hexlify(randomBytes(16)).slice(2);
       return random + this.mark(did, timestamp, random);
@@ -337,7 +338,7 @@ export class SigvaraGate {
   /** The keyed hash that says this gate issued a nonce, over everything the agent will sign. */
   private mark(did: string, timestamp: number, random: string): string {
     const message = [did, this.audience, String(timestamp), random].join('\n');
-    return computeHmac('sha256', toUtf8Bytes(this.challengeSecret as string), toUtf8Bytes(message)).slice(2);
+    return computeHmac('sha256', toUtf8Bytes(this.#challengeSecret as string), toUtf8Bytes(message)).slice(2);
   }
 
   private issuedHere(signed: { did: string; nonce: string; timestamp: number; audience?: string }): boolean {
@@ -378,7 +379,7 @@ export class SigvaraGate {
     }
 
     // Before any read, so a challenge this gate never issued costs it nothing.
-    if (this.challengeSecret !== undefined && !this.issuedHere(signed)) {
+    if (this.#challengeSecret !== undefined && !this.issuedHere(signed)) {
       return { ...base, ok: false, reason: 'bad_proof' };
     }
 

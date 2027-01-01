@@ -426,8 +426,10 @@ export class SigvaraVerifier {
     }
   }
 
+  /** Throws for an agent that is not registered: its key reads as zero, and a document would name that as its key. */
   async buildDidDocument(did: string): Promise<DidDocument> {
     const identity = await this.getIdentity(did);
+    if (identity.registeredAt === 0n) throw new Error(`buildDidDocument: ${did} is not registered`);
     const { agentAddress } = parseDid(did);
     const pubKey = bytes32ToPubKey(identity.ed25519PubKey);
     const keyId = `${did}#key-1`;
