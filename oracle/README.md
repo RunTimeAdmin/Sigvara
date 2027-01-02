@@ -1354,7 +1354,7 @@ cd oracle
 node --test
 ```
 
-1708 tests (as of 1 January 2027) covering scoring formulas, payment verification and decay, payer-signed outcomes, per-payer caps and
+1710 tests (as of 1 January 2027) covering scoring formulas, payment verification and decay, payer-signed outcomes, per-payer caps and
 the trust weighting, Merkle evidence trees, HTTP helpers, store persistence and recovery,
 the streamed state file, chain access with backoff, scan checkpointing, fee caps and transaction replacement,
 metrics, and cooldown logic. Several of the files run the real `index.js` and `watcher.js`

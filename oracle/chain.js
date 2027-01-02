@@ -683,15 +683,16 @@ let stakeViewAtBlock = null;
  *
  * SigvaraReputation refuses to score an unbonded agent, so this is an optimisation:
  * skipping them here avoids spending gas on a proposal that would revert. It fails
- * OPEN on purpose. If the stake view cannot be read, the oracle proceeds and lets the
+ * OPEN on purpose. If the stake view cannot be read through its retries, the oracle proceeds and lets the
  * contract decide, because the contract is the authority and an oracle that silently
  * stopped scoring everyone on an RPC hiccup would be worse than a wasted transaction.
  */
 async function isBonded(didHash) {
   try {
-    const view = await resolveStakeView();
-    if (!view) return true;
-    return await view.hasMinimumStake(didHash);
+    return await readWithBackoff('hasMinimumStake', async () => {
+      const view = await resolveStakeView();
+      return view ? view.hasMinimumStake(didHash) : true;
+    });
   } catch {
     return true;
   }
