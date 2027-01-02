@@ -138,7 +138,13 @@ footer { padding: 26px 0 34px; border-top: 1px solid var(--line); color: #6d7691
 @media (max-width: 860px) { .nav-links a.nav-wide { display: none; } }
 @media (max-width: 650px) {
   .wrap { width: min(100% - 30px, 560px); }
-  .nav-links a:not(.nav-cta) { display: none; }
+  /* No room beside the logo: the links take a row of their own, which scrolls sideways. The button stays beside the logo. */
+  nav { position: relative; flex-wrap: wrap; gap: 8px 0; }
+  .nav-links { width: 100%; overflow-x: auto; gap: 0; }
+  .nav-links a:not(.nav-cta) { display: block; flex: none; padding: 11px 10px; white-space: nowrap; }
+  .nav-links a:not(.nav-cta):first-child { padding-left: 0; }
+  .nav-links a:not(.nav-cta):focus-visible { outline-offset: -3px; }
+  .nav-cta { position: absolute; top: 0; right: 0; }
   .intro { padding-top: 34px; }
   .footer-row { display: block; } .footer-links { margin-top: 13px; }
   .bar-line { grid-template-columns: 84px 1fr 36px; }
