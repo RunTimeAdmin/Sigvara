@@ -639,7 +639,7 @@ apply to a fresh deployment, not to the testnet.
 
 **Test coverage**, as of 1 January 2027: 871 contract tests across 38 Foundry test files
 including fuzz and invariant tests (the two slash drill suites and the validator's suite fork Arc testnet themselves, and
-the twelve in `SplitAuthorityFork` and nineteen in `MoveStakeFork` skip without `--fork-url`), 1708 oracle tests and 411 in the SDK (9 skip
+the twelve in `SplitAuthorityFork` and nineteen in `MoveStakeFork` skip without `--fork-url`), 1710 oracle tests and 411 in the SDK (9 skip
 outside CI and without a live deployment; every test that runs passes). CI runs Foundry, the oracle and
 SDK suites, and Slither static analysis on every push, plus a documentation check that
 fails when the site states something the contracts do not.

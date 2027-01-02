@@ -40,7 +40,7 @@ function stakingContracts(asked) {
   });
 }
 
-function setUp(state, asked, logs = []) {
+function setUp(state, asked, logs = [], makeStakeView = stakingContracts(asked)) {
   const provider = {
     getLogs: async ({ address, topics, fromBlock, toBlock }) => logs.filter((l) =>
       l.address === address && topics[0].includes(l.topics[0]) && l.blockNumber >= fromBlock && l.blockNumber <= toBlock),
@@ -52,7 +52,7 @@ function setUp(state, asked, logs = []) {
   };
   chain.init({ rpcUrl: 'unused', identityAddress: IDENTITY, reputationAddress: '0x0000000000000000000000000000000000000002', logChunkSize: 2000 }, {
     provider, wallet: provider, identityContract, reputationContract: { getTotalScore: async () => 60n },
-    makeStakeView: stakingContracts(asked),
+    makeStakeView,
   });
 }
 
@@ -97,4 +97,25 @@ test('without a repointing, a deposit names its agent and the head view stays', 
   assert.deepEqual([...changes.agents], [agent]);
   assert.equal(await chain.isBonded(DID), true);
   assert.deepEqual(asked, [[OLD, 'head']]);
+});
+
+// On 1 January 2027 one batch of ten bond reads failed on the primary. All ten agents had no bond, were taken for
+// bonded, and went on to a finalize the contract refused.
+test('a bond read the node refuses for its rate limit is asked again, not taken for a bond', async () => {
+  let reads = 0;
+  setUp({ head: 600 }, [], [], () => ({
+    hasMinimumStake: async () => {
+      if (++reads === 1) throw Object.assign(new Error('429 Too Many Requests'), { code: 'SERVER_ERROR' });
+      return false;
+    },
+  }));
+  assert.equal(await chain.isBonded(DID), false);
+  assert.equal(reads, 2);
+});
+
+test('a bond that cannot be read still leaves the decision to the contract', async () => {
+  setUp({ head: 600 }, [], [], () => ({
+    hasMinimumStake: async () => { throw new Error('could not decode result data (value="0x")'); },
+  }));
+  assert.equal(await chain.isBonded(DID), true);
 });
